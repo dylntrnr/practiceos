@@ -197,8 +197,20 @@ class TestHarness(unittest.TestCase):
         for f in os.listdir(os.path.join(TMP, "inbox", "fax")):
             if os.path.isfile(os.path.join(TMP, "inbox", "fax", f)):
                 os.remove(os.path.join(TMP, "inbox", "fax", f))
-        out = calendar.run_due(boom, now=datetime.datetime(2026, 12, 13, 3, 1))  # Sunday night: only sweeps
-        self.assertIn("referral-sweep: nothing to do", out)
+        when = datetime.datetime(2026, 12, 13, 3, 1)  # Sunday night: only the sweeps are due
+        self.assertIn("referral-sweep: gated", calendar.run_due(boom, now=when))
+        from practiceos import specs
+        page = os.path.join(TMP, "specs", "patient-outreach", "WhenWeMayText.md")
+        original = open(page).read()
+        meta, body, _ = specs.read(page)
+        meta.update(status="approved", approved_sha=specs.digest(meta, body))
+        with open(page, "w") as f:
+            f.write(json.dumps(meta) + "\n" + body)
+        try:
+            self.assertIn("referral-sweep: nothing to do", calendar.run_due(boom, now=when))
+        finally:
+            with open(page, "w") as f:
+                f.write(original)
 
     def test_recall_never_searches_phi(self):
         self.assertIn("nothing found", recall.search(["Delgado"]))
@@ -230,6 +242,71 @@ class TestHarness(unittest.TestCase):
             provider.call = real
             srv.shutdown()
         self.assertEqual(r["choices"][0]["message"]["content"], "hello doctor")
+
+
+class TestSpecs(unittest.TestCase):
+    def setUp(self):
+        from practiceos import specs
+        self.specs = specs
+        self.page = os.path.join(TMP, "specs", "billing-mind", "EstimateMath.md")
+        self.original = open(self.page).read()
+
+    def tearDown(self):
+        with open(self.page, "w") as f:
+            f.write(self.original)
+
+    def approve_directly(self):  # what `pos specs approve` writes, without its terminal prompt
+        meta, body, _ = self.specs.read(self.page)
+        meta.update(status="approved", approved_by="dr")
+        meta["approved_sha"] = self.specs.digest(meta, body)
+        with open(self.page, "w") as f:
+            f.write(json.dumps(meta) + "\n" + body)
+
+    def test_seed_specs_pass_and_gate_needs_approval(self):
+        self.assertTrue(all(not r["failed"] for r in self.specs.run()))
+        self.assertFalse(self.specs.gate("billing-mind")[0])
+        self.approve_directly()
+        self.assertTrue(self.specs.gate("billing-mind")[0])
+
+    def test_a_wrong_expectation_fails_and_closes_the_gate(self):
+        self.approve_directly()
+        meta, body, _ = self.specs.read(self.page)
+        with open(self.page, "w") as f:
+            f.write(json.dumps(meta) + "\n" + body.replace("| 37.20 | 37.20 |", "| 40.00 | 37.20 |"))
+        r = self.specs.run_page(self.page)
+        self.assertEqual(r["status"], "changed since approval")
+        self.assertIn("expected '40.00', got 37.2", r["errors"][0])
+        self.assertFalse(self.specs.gate("billing-mind")[0])
+
+    def test_approval_needs_a_terminal(self):
+        p = subprocess.run([sys.executable, "-m", "practiceos", "specs", "approve", self.page], capture_output=True,
+                           text=True, env=ENV, stdin=subprocess.DEVNULL)
+        self.assertIn("needs a person", p.stderr)
+
+    def test_plain_markdown_tables_are_not_fixtures(self):
+        self.assertEqual(self.specs.tables("| Payer | Rule |\n| --- | --- |\n| Aetna | x |\n"), [])
+
+    def test_observe_drops_credentials(self):
+        from practiceos import observe
+        har = {"log": {"entries": [
+            {"startedDateTime": "2026-12-07T09:01:00Z", "request": {"method": "POST", "url": "https://portal.example/login",
+             "postData": {"mimeType": "application/x-www-form-urlencoded", "text": "user=fd&password=hunter2"}},
+             "response": {"status": 302, "content": {}}},
+            {"startedDateTime": "2026-12-07T09:02:00Z", "request": {"method": "GET", "url": "https://portal.example/app.js"},
+             "response": {"status": 200, "content": {}}},
+            {"startedDateTime": "2026-12-07T09:03:00Z", "request": {"method": "POST",
+             "url": "https://portal.example/patients/88213/eligibility", "postData": {"mimeType": "application/json",
+             "text": json.dumps({"memberId": "W1", "dos": "2026-12-08", "authToken": "abc"})}},
+             "response": {"status": 200, "content": {"mimeType": "application/json", "text": "{\"active\": true}"}}}]}}
+        path = os.path.join(TMP, "t.har")
+        with open(path, "w") as f:
+            json.dump(har, f)
+        self.assertIn("kept 2", observe.import_har(path, "t"))
+        with open(os.path.join(TMP, "records", "observed", "t.jsonl")) as f:
+            kept = f.read()
+        self.assertNotIn("hunter2", kept)
+        self.assertNotIn("abc", kept)
+        self.assertIn("/patients/{n}/eligibility", observe.summary())
 
 
 if __name__ == "__main__":

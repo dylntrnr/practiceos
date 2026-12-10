@@ -2,6 +2,7 @@
 
     ---
     when: 0 15 * * 1-5          (five cron fields, local time) | every 15m | 2026-12-14 07:30
+    gate: billing-mind          (optional: runs only while the approved specs of that job pass)
     run: python3 skills/referral-intake/intake.py new
     ---
     The prompt; the output of `run` is put after it.
@@ -102,6 +103,12 @@ def run_due(make_agent, now=None):
         last = datetime.datetime.fromisoformat(st[name]) if name in st else None
         if not due(meta["when"], last, now):
             continue
+        if meta.get("gate"):
+            from . import specs
+            ok, why = specs.gate(meta["gate"])
+            if not ok:
+                out.append(f"{name}: gated, not run ({why}). `pos specs` shows the specs.")
+                continue
         st[name] = now.isoformat(timespec="minutes")
         os.makedirs(home.RECORDS, exist_ok=True)
         with open(STATE, "w") as f:  # before running, so a slow event is not started twice

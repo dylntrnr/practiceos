@@ -52,15 +52,26 @@ def templates():
     return out
 
 
+def may_send(hour, opted_out, phone, start=8, end=20):
+    """Pure: may we text or call now? "yes", or the reason not."""
+    if opted_out:
+        return "opted out"
+    if not e164(phone):
+        return "no phone"
+    if not start <= hour < end:
+        return "quiet hours"
+    return "yes"
+
+
 def guard(pid, pt):
     s = settings()
-    if pid in kit.load("optout.json", []):
-        raise SystemExit(f"{pid} opted out of texts and calls. Reach them another way, or not at all.")
-    if not e164(pt.get("phone")):
-        raise SystemExit(f"{pid} has no phone on the chart")
     start, end = s.get("quiet_hours_end", 8), s.get("quiet_hours_start", 20)
-    if not os.environ.get("POS_IGNORE_QUIET") and not start <= datetime.datetime.now().hour < end:
-        raise SystemExit(f"quiet hours: texts and calls go out {start}:00-{end}:00 only. Try again then.")
+    hour = 12 if os.environ.get("POS_IGNORE_QUIET") else datetime.datetime.now().hour
+    why = may_send(hour, pid in kit.load("optout.json", []), pt.get("phone"), start, end)
+    if why != "yes":
+        raise SystemExit({"opted out": f"{pid} opted out of texts and calls. Reach them another way, or not at all.",
+                          "no phone": f"{pid} has no phone on the chart",
+                          "quiet hours": f"quiet hours: texts and calls go out {start}:00-{end}:00 only."}[why])
 
 
 def twilio(path, form=None, method="POST"):

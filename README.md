@@ -8,7 +8,7 @@ texts the patient an estimate, so they know what to expect before they walk in. 
 
 It is built the way [mote](https://github.com/slavingia/mote) is built:
 
-- **Small.** About 1,900 lines of Python: 1,240 in the harness and 670 in five skill scripts. Standard library only, zero dependencies.
+- **Small.** About 2,300 lines of Python: 1,580 in the harness and 750 in the skills' scripts and fixtures. Standard library only, zero dependencies.
 - **Cheap to ask.** The fixed prompt is about 1,500 tokens. Skills are found with `grep`, never listed in the
   prompt, so the cost is the same with 5 skills or 500.
 - **4 tools:** `bash`, `read`, `edit` and `mcp`. Faxes, the EMR, payers and Twilio are scripts in skills or MCP
@@ -16,6 +16,9 @@ It is built the way [mote](https://github.com/slavingia/mote) is built:
 - **It improves itself.** Skills and memory are plain Markdown and CSV. Every denial, payer quirk and correction
   becomes a line in `skills/billing-mind/`, and the next estimate uses it.
 - **Tracked in git.** Every lesson is a commit you can read and revert. Patient data never enters git.
+- **It proves itself before it takes over a job.** Record how the office works today, turn the recordings into
+  acceptance tests, and have the physician fix them until they look right. A job runs unattended only while its
+  approved tests pass. See [Replacing the old way](#replacing-the-old-way).
 - **No app, just a harness.** `pos --json` speaks JSON lines. `pos serve` speaks the OpenAI chat completions API,
   so a staff chat page, a phone tree or an EMR sidebar can sit in front of it.
 
@@ -49,6 +52,42 @@ python3 skills/billing-mind/estimate.py P1002 --date next
 | Estimates in advance | `billing-mind` | The `tomorrow-estimates` calendar event runs at 3 pm on weekdays: eligibility, then an estimate, then a text, then five lines to the physician. |
 | The EMR | `emr` | FHIR R4 (Patient, Coverage, Appointment, DocumentReference), or a local store in demo mode. |
 
+## Replacing the old way
+
+This follows Uncle Bob's approach to replacing a legacy system: record how it is used, have agents turn the
+recordings into acceptance tests, then tune the tests by hand. The agents' first drafts are competent but not
+insightful, so the person who knows the business fixes them until they look right.
+
+1. **Observe.** Put a man-in-the-middle proxy on the front-desk machine for a week:
+   `mitmdump --set hardump=~/.practiceos/inbox/observed/frontdesk-mon.har`. Or export a HAR from the browser's
+   DevTools. Record the PM/EMR web app, the payer portals and the fax site.
+   `pos observe import <file.har>` keeps the behavior and drops cookies, auth headers and password fields. What
+   it keeps is PHI, so it goes to `records/observed/`. `pos observe` summarizes the flows: which pages, how often,
+   on how many days, and which fields staff type in.
+2. **Draft.** The agent writes `specs/<job>/<Page>.md`: examples as decision tables in
+   [AgNesse](https://github.com/unclebob/agnesse)'s page format (a JSON object, then Markdown tables). Every row is
+   synthetic: it keeps the shape of a case and invents the person. `skills/acceptance/SKILL.md` gives it a list
+   of what first drafts miss: January deductible resets, secondary insurance, Medicare Advantage, guarantors,
+   duplicate charts, holidays and more.
+3. **Tune.** The physician reads the tables and tells the agent what's wrong. `pos specs` runs every page against
+   fixtures that call the skills' real code (`skills/<job>/fixtures.py`).
+4. **Approve.** `pos specs approve <page>` works only for a person at a terminal. The agent's shell has none.
+   It records who approved and a hash of the page. If anyone, the agent included, edits an approved page, the
+   page becomes "changed since approval" and no longer counts.
+5. **Gate.** A calendar job with `gate: <job>` runs only while that job has approved pages and all of them pass.
+   A new install runs nothing unattended until the physician has approved its specs.
+
+```
+| decision:Estimate | | | | | | | | |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| # case | payer | active | copay | coinsurance | deductible left | cpts | total? | held? |
+| Medicare new patient: refraction is self-pay | Medicare | yes | 0 | 0.2 | 0 | 92004;92015 | 75.00 | no |
+| A payer with no contracted rate is held, not guessed | Cigna | yes | 40 | 0.2 | 0 | 92014 | | yes |
+```
+
+The runner is about 200 lines of standard library Python and handles decision tables only. The pages are in
+AgNesse's format, so AgNesse can render them, but running them under AgNesse's Slim would need a Python Slim server.
+
 ## The home: `~/.practiceos`
 
 ```
@@ -56,11 +95,12 @@ SOUL.md                    who the office is and how it talks (yours to edit)
 BODY.md                    the agent's memory of the practice: payers, staff, hours. Never PHI
 skills/<name>/SKILL.md     all it knows of one job, with that job's scripts and data beside it
 skills/billing-mind/*.csv  fee schedule and visit types: replace the sample numbers with yours
-calendar/<name>.md         work at a time: when:, run:, and a prompt
+calendar/<name>.md         work at a time: when:, gate:, run:, and a prompt
+specs/<job>/<Page>.md      acceptance tests, approved by the physician (in git, synthetic only)
 users/<id>.md              one staff member each
 problems/<name>.md         work not finished
 mcp.json                   connectors: an EMR vendor's MCP server, a browser for payer portals
-inbox/fax/                 PHI: incoming faxes                    (not in git, mode 700)
+inbox/fax/, inbox/observed/  PHI: incoming faxes, raw recordings  (not in git, mode 700)
 records/                   PHI: sessions, audit log, outbox,      (not in git, mode 700)
                            eligibility, estimates, demo EMR
 ```
@@ -71,7 +111,7 @@ records/                   PHI: sessions, audit log, outbox,      (not in git, m
 * * * * *  cd ~ && pos calendar run >> ~/.practiceos/records/cron.log 2>&1
 ```
 
-`referral-sweep` runs every 15 minutes, but only wakes the model when `intake.py new` prints a fax, so an empty
+Each job runs only while its gate is open (see above). `referral-sweep` runs every 15 minutes, but only wakes the model when `intake.py new` prints a fax, so an empty
 inbox costs zero tokens. `tomorrow-estimates` runs at `0 15 * * 1-5`. `outreach-followup` runs every 2 hours.
 
 ## Commands
@@ -87,6 +127,8 @@ pos git
 pos mcp [server [tool [json]]]
 pos secret <folder> <NAME> e.g. pos secret skills/eligibility STEDI_API_KEY
 pos audit [n]
+pos observe [import <file.har> [label]]
+pos specs [run [job|page]] | approve <page> | gate <job>
 ```
 
 ## HIPAA: what this does and does not do
@@ -116,8 +158,9 @@ the look back, default 8), `compact_at` (default 100,000 tokens), `extra` (merge
 ## Development
 
 ```
-python3 -m unittest discover tests     # 18 tests, no network, no model
+python3 -m unittest discover tests     # 23 tests, no network, no model
 ```
 
 MIT. The harness design comes from mote by Sahil Lavingia (MIT). The practice workflows are modeled on what
-Dr. Oren Fass describes in *The Autonomous Practice*.
+Dr. Oren Fass describes in *The Autonomous Practice*. The observe-specify-approve loop follows Robert C. Martin's
+work on replacing a legacy system, and the spec pages use AgNesse's format.

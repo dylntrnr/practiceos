@@ -48,4 +48,5 @@ def seed():
     return (f"Demo practice ready in {home.HOME}: 3 synthetic patients on {day}'s schedule and 1 referral fax in "
             "inbox/fax/. config.json has \"demo\": true, so nothing leaves the machine.\nTry:\n"
             "  pos \"process the new referral faxes\"\n  pos \"run tomorrow's eligibility and estimates\"\n"
-            "  pos calendar run")
+            "  pos specs                      (the acceptance tests; jobs stay gated until you approve them)\n"
+            "  pos specs approve specs/billing-mind/EstimateMath.md")

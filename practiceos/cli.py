@@ -13,6 +13,8 @@
     pos mcp [server [tool [json]]]
     pos secret <folder> <NAME>   store a secret in <folder>/.env without the model seeing it
     pos audit [n]             the last n entries of the PHI audit log
+    pos observe [import <file.har> [label]]   what the old system was seen doing
+    pos specs [run [job|page]] | approve <page> | gate <job>   acceptance tests
     pos home                  the path of the home
 
 Flags: --session <id>, --user <id>, -m <model>, --tools bash,read
@@ -177,6 +179,24 @@ def main(argv=None):
             mcp.close_all()
     if cmd == "secret":
         return secret(args[1], args[2]) if len(args) == 3 else list_secrets()
+    if cmd == "observe":
+        from . import observe
+        if args[1:2] == ["import"]:
+            return print(observe.import_har(args[2], args[3] if len(args) > 3 else None))
+        return print(observe.summary())
+    if cmd == "specs":
+        from . import specs
+        sub = args[1] if len(args) > 1 else "run"
+        if sub == "approve":
+            return specs.approve(args[2])
+        if sub == "gate":
+            ok, why = specs.gate(args[2])
+            print(("open: " if ok else "closed: ") + why)
+            raise SystemExit(0 if ok else 1)
+        target = args[2] if sub == "run" and len(args) > 2 else (sub if sub != "run" else None)
+        results = specs.run(target)
+        print(specs.report(results))
+        raise SystemExit(1 if any(r["failed"] for r in results) else 0)
     if cmd == "audit":
         n = int(args[1]) if len(args) > 1 else 20
         f = os.path.join(home.RECORDS, "audit.jsonl")

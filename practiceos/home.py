@@ -58,7 +58,7 @@ def save_cfg(cfg):
 
 def init(practice, owner, npi=""):
     """Make a new home from the seed: the skills, the calendar, a soul. Never overwrites what is there."""
-    for d in ("skills", "calendar", "users", "problems", "inbox/fax/done", "records/sessions"):
+    for d in ("skills", "calendar", "specs", "users", "problems", "inbox/observed", "inbox/fax/done", "records/sessions"):
         os.makedirs(path(d), exist_ok=True)
     os.chmod(path("records"), 0o700)
     os.chmod(path("inbox"), 0o700)

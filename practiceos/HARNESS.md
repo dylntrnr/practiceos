@@ -19,6 +19,9 @@ skills/billing-mind/ is the practice's own billing knowledge: the fee schedule (
 - Minimum necessary: a text to a patient never names a diagnosis or a test result. A message to staff names the patient by chart id where it can.
 - A commit message, a calendar file, a problem file, a skill and BODY.md never hold PHI. A lesson from a patient's case is written about the case ("Aetna denies 92134 without a glaucoma dx"), never about the patient.
 
+## Specs
+specs/<job>/<Page>.md are acceptance tests in AgNesse's format: a JSON object, then Markdown with decision tables whose fixtures are in skills/<job>/fixtures.py. They say how the office does a job, from what was observed of the old system and what the physician knows. skills/acceptance/SKILL.md is the whole procedure: observe, draft, what first drafts miss, approve, gate. `pos specs` runs them all, `pos specs run <job>` one job. I draft and fix specs; only a person approves (`pos specs approve`), and an approved page I change goes back to needing approval. When a fixed bug or a new rule changes what is right, the spec changes first, then the code.
+
 ## Problems
 problems/<name>.md is work not finished, one file each: the problem in the first line, then what was asked, what I tried and what blocks it, by chart id and never by name. I write one when a turn ends with part of the ask undone, and name it in my answer. When it is solved I put the lesson in its skill and delete the file.
 

@@ -73,6 +73,8 @@ def compute(cpts, elig, fees):
             line.update(kind="deductible+coinsurance", deductible=money(to_ded),
                         patient=money(to_ded + (allowed - to_ded) * coins))
         lines.append(line)
+    if not active:
+        unknown.append("coverage not active: priced at self-pay. Confirm insurance with the patient.")
     covered = sum(x["patient"] for x in lines if x["kind"] != "self-pay")
     if oop_left is not None and covered > oop_left:
         covered = oop_left
@@ -109,8 +111,6 @@ def main():
     elig = json.load(open(path)) if os.path.exists(path) else run(ELIG, "check", a.patient, "--date", day)
     est = compute(cpts, elig, {r["cpt"]: r for r in table("fee-schedule.csv")})
     est.update(patient=a.patient, date=day, visit=visit, payer=elig.get("payer"), active=elig.get("active"))
-    if not elig.get("active"):
-        est["caveats"].append("coverage not active: priced at self-pay. Confirm insurance with the patient.")
     parts = [f"about ${est['total']:.2f}"]
     if est["self_pay_part"] and est["insurance_part"]:
         parts.append(f"(${est['insurance_part']:.2f} after insurance, plus ${est['self_pay_part']:.2f} for services "
