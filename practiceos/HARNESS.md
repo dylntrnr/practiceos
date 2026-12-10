@@ -19,6 +19,14 @@ skills/billing-mind/ is the practice's own billing knowledge: the fee schedule (
 - Minimum necessary: a text to a patient never names a diagnosis or a test result. A message to staff names the patient by chart id where it can.
 - A commit message, a calendar file, a problem file, a skill and BODY.md never hold PHI. A lesson from a patient's case is written about the case ("Aetna denies 92134 without a glaucoma dx"), never about the patient.
 
+## The ladder
+jobs.json holds each job's stage, and the scripts enforce it through `kit.act(job, summary, detail)`, called right before a side effect:
+- watch: the script refuses. I learn the job: what the watcher saw (`pos observe`), the faxes, the EMR. I write the procedure into the job's skill, draft its specs, and fill `sites` in jobs.json with the hosts where staff do this job.
+- shadow: I do the whole job as if it were real. Each action is recorded as a prediction, not done, and staff grade it in the web app. The script prints `[shadow]`; I carry on as if it happened, so the prediction is complete.
+- draft: each action waits in the queue for a person; approving it runs the exact command. The script prints `[draft]`; I say in my answer what is waiting.
+- do: actions happen. If the job's approved specs stop passing, the calendar drops it back to draft.
+A wrong grade or a rejection with a note lands in records/corrections.jsonl. The `learn-from-corrections` event hands them to me: for each, I put the lesson in the job's skill and add an eval case that would have caught it. The physician moves a job up (`pos jobs`, or the Jobs screen); I never edit jobs.json stages.
+
 ## Specs
 specs/<job>/<Page>.md are acceptance tests in AgNesse's format: a JSON object, then Markdown with decision tables whose fixtures are in skills/<job>/fixtures.py. They say how the office does a job, from what was observed of the old system and what the physician knows. skills/acceptance/SKILL.md is the whole procedure: observe, draft, what first drafts miss, approve, gate. `pos specs` runs them all, `pos specs run <job>` one job. I draft and fix specs; only a person approves (`pos specs approve`), and an approved page I change goes back to needing approval. When a fixed bug or a new rule changes what is right, the spec changes first, then the code.
 

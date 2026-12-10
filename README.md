@@ -1,14 +1,37 @@
 # practiceOS
 
-A tiny, token-frugal agent that runs the office of an independent medical practice.
+An open-source agent that learns your medical practice's front office by watching it, then takes the work
+over one job at a time, as fast as it earns your trust.
 
-New-patient referral faxes go straight into the EMR. They create charts and trigger texts and calls to the patient.
-Every afternoon it checks the next day's insurance, runs each visit past the practice's own **billing mind**, and
-texts the patient an estimate, so they know what to expect before they walk in. The physician treats patients.
+Install it, and it watches how your staff file referral faxes, check insurance, quote costs and text patients.
+It then practices each job quietly, with staff grading its work. Next it does the work with a person approving
+each item. Finally it does the job alone, once the numbers say it's ready and the physician agrees. The physician
+treats patients.
 
-It is built the way [mote](https://github.com/slavingia/mote) is built:
+```
+  watch            shadow              draft                 do
+  Learning   →     Practicing     →    Needs approval   →    Doing it
+  sees staff       predicts; staff     acts after a          acts alone while
+  do the job       grade each guess    person approves       its approved tests pass
+```
 
-- **Small.** About 2,650 lines of Python: 1,900 in the harness and 750 in the skills' scripts and fixtures. Standard library only, zero dependencies.
+- **It earns each job.** Every job (referral intake, insurance checks, estimates, patient texts) climbs the ladder
+  on its own. The physician moves a job up only when its measured accuracy clears the bar (80% over 20 graded
+  predictions to leave shadow, 95% over 30 approvals to leave draft) and its acceptance tests pass. If the tests
+  ever stop passing, the job drops back to draft by itself.
+- **It watches the way staff already work.** A browser extension on front-desk computers records what staff do in
+  the EMR, payer portals and fax site. It records structured actions, never video, and never passwords. It shows
+  a visible badge and can be paused. See [extension/](extension/).
+- **Corrections teach it.** Each "wrong" grade or rejected draft, with a note, becomes a lesson in the job's skill
+  and an eval case that would have caught it.
+- **Staff use a web app, not a terminal.** The app has four screens: Today (approve drafts, grade predictions),
+  Jobs (the ladder and accuracy of each job), Ask (chat with it), Tests (the physician approves the acceptance
+  tests). There is also a Setup checklist.
+
+Under the hood it is a small harness in the style of [mote](https://github.com/slavingia/mote):
+
+- **Small.** About 3,400 lines of Python, standard library only and zero dependencies, plus a single-file web app
+  and a plain-JS browser extension.
 - **Cheap to ask.** The fixed prompt is about 1,500 tokens. Skills are found with `grep`, never listed in the
   prompt, so the cost is the same with 5 skills or 500.
 - **4 tools:** `bash`, `read`, `edit` and `mcp`. Faxes, the EMR, payers and Twilio are scripts in skills or MCP
@@ -23,6 +46,27 @@ It is built the way [mote](https://github.com/slavingia/mote) is built:
   approved tests pass. See [Replacing the old way](#replacing-the-old-way).
 - **No app, just a harness.** `pos --json` speaks JSON lines. `pos serve` speaks the OpenAI chat completions API,
   so a staff chat page, a phone tree or an EMR sidebar can sit in front of it.
+
+## Three ways to run it
+
+| | Who it's for | What you do |
+|---|---|---|
+| **Self-hosted** (this repo, MIT) | Practices with someone technical, IT consultants | Install it on a computer that stays on. Sign your own BAAs. Follow [Self-hosting](#self-hosting) |
+| **Hosted** | Practices that want it to just work | One server runs many practices: `pos host`. See [docs/hosting.md](docs/hosting.md) |
+| **Consulting** | Practices that want it set up for them | Connect the EMR, load the fee schedule, run the observation week, approve the first specs |
+
+## Self-hosting
+
+```
+pipx install ./practiceos
+pos init                                        # practice name, physician, NPI
+pos staff add drsmith "Dr. Smith" --role physician   # prints a private login link
+pos serve                                       # the web app on http://localhost:8740/
+```
+
+Open the login link. The Setup screen walks through the rest: your team, the AI model under a BAA, your fee
+schedule, your EMR, the fax folder, texting, insurance checks, the watcher extension, and background work
+(`* * * * * pos calendar run` in cron). Every job starts at **watch**.
 
 ## Try it in two minutes (synthetic patients, nothing leaves the machine)
 
@@ -147,6 +191,26 @@ pos evals baseline                 # this run is the bar
 pos evals report                   # the last run against the bar
 ```
 
+## The ladder, in detail
+
+`jobs.json` holds each job's stage. The scripts enforce it through one call, `kit.act(job, summary, detail)`,
+made right before any side effect (a chart write, a text, a call):
+
+| Stage | What `act` does | Where it shows |
+|---|---|---|
+| watch | refuses; the agent studies what the watcher saw and drafts the job's skill and specs | Jobs: "Learning" |
+| shadow | records the action as a prediction and does nothing; staff do the real work | Today: "Was I right?" |
+| draft | queues the action; approving it runs the exact command | Today: "Needs your OK" |
+| do | the action happens | Today: "What I did" |
+
+The agent never moves a job. The physician does, on the Jobs screen or with `pos jobs <job> <stage>` at a
+terminal, when `next.needs` is empty. A calendar job at `do` whose approved specs stop passing drops to `draft`
+on its own and says so.
+
+Two calendar events close the loop. `learn-from-watching` runs each weekday evening and turns new watcher
+activity into the job's skill and draft specs. `learn-from-corrections` runs daily and turns each correction into a
+lesson and an eval case. Each runs no model when there is nothing new.
+
 ## The home: `~/.practiceos`
 
 ```
@@ -178,9 +242,13 @@ inbox costs zero tokens. `tomorrow-estimates` runs at `0 15 * * 1-5`. `outreach-
 
 ```
 pos init | demo | home
+pos serve [port] [--host]     the web app, its API, and /v1/chat/completions
+pos staff [add <id> "<Name>" --role physician|staff | remove <id>]
+pos jobs [<job> <stage>]
+pos corrections [--new]
+pos host create|list|serve   many practices on one server
 pos ["prompt"] [-c] [--session id] [--user id] [-m model] [--tools bash,read]
 pos --json                 {"prompt": "...", "user": "frontdesk"} in, events out
-pos serve [port] [--host]  OpenAI-compatible; needs POS_SERVE_KEY
 pos calendar [run]
 pos recall <words>
 pos git

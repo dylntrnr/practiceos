@@ -15,6 +15,10 @@
     pos audit [n]             the last n entries of the PHI audit log
     pos observe [import <file.har> [label]]   what the old system was seen doing
     pos specs [run [job|page]] | approve <page> | gate <job>   acceptance tests
+    pos jobs [<job> <stage>]  the ladder: watch, shadow, draft, do; moving a job needs a terminal
+    pos staff [add <id> "<Name>" [--role physician|staff] | remove <id>]   web app logins
+    pos corrections [--new]   what staff corrected
+    pos host ...              many practices on one server (hosted practiceOS): `pos host` for help
     pos evals [run [job|case] [-n 3] [--regressions]] | baseline | report   the model's judgement, measured
     pos home                  the path of the home
 
@@ -146,6 +150,9 @@ def main(argv=None):
         return print(demo.seed())
     if cmd == "home":
         return print(home.HOME)
+    if cmd == "host":
+        from . import host
+        return host.main(args[1:])
     if cmd == "recall":
         return print(recall.search(args[1:]))
 
@@ -184,6 +191,9 @@ def main(argv=None):
         from . import observe
         if args[1:2] == ["import"]:
             return print(observe.import_har(args[2], args[3] if len(args) > 3 else None))
+        if args[1:2] == ["--new"]:
+            out = observe.new_since_last()
+            return print(out) if out else None
         return print(observe.summary())
     if cmd == "specs":
         from . import specs
@@ -198,6 +208,35 @@ def main(argv=None):
         results = specs.run(target)
         print(specs.report(results))
         raise SystemExit(1 if any(r["failed"] for r in results) else 0)
+    if cmd == "jobs":
+        from . import ladder
+        if len(args) == 3:
+            if not sys.stdin.isatty():
+                raise SystemExit("moving a job needs the physician: at a terminal, or the Jobs screen of the web app")
+            ladder.set_stage(args[1], args[2], os.environ.get("POS_USER") or getpass.getuser())
+        return print(ladder.summary())
+    if cmd == "staff":
+        from . import staff
+        if args[1:2] == ["add"]:
+            role = take(args, "--role") or "staff"
+            token = staff.add(args[2], args[3] if len(args) > 3 else args[2], role)
+            return print(f"login link for {args[2]} ({role}), shown once:\n{staff.link(token)}")
+        if args[1:2] == ["remove"]:
+            staff.remove(args[2])
+            return print(f"removed {args[2]}")
+        return print("\n".join(f"{k:16} {v['role']:10} {v['name']}" for k, v in staff.people().items()) or "nobody yet")
+    if cmd == "corrections":
+        from . import ladder
+        recs = ladder.items("corrections")
+        if "--new" in args:
+            mark = os.path.join(home.RECORDS, ".corrections-seen")
+            seen = set(open(mark).read().split()) if os.path.exists(mark) else set()
+            recs = [r for r in recs if r["id"] not in seen]
+            with open(mark, "a") as f:
+                f.write("".join(r["id"] + "\n" for r in recs))
+        for r in recs:
+            print(json.dumps({k: r.get(k) for k in ("job", "stage", "at", "by", "summary", "note", "detail")}))
+        return
     if cmd == "evals":
         from . import evals
         sub = args[1] if len(args) > 1 else "report"

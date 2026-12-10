@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>practiceOS Watcher settings</title>
+  <style>
+    :root { color-scheme: light dark; --red: #d93025; --green: #1a7f37; --muted: #6b7280; --line: #d1d5db; }
+    @media (prefers-color-scheme: dark) { :root { --line: #4b5563; --muted: #9ca3af; --green: #3fb950; } }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 620px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 28px 0 8px; }
+    p.lead, .hint { color: var(--muted); }
+    .hint { font-size: 13px; margin: 4px 0 0; }
+    label { display: block; font-weight: 600; margin: 16px 0 4px; }
+    input, textarea { box-sizing: border-box; width: 100%; padding: 8px 10px; font: inherit; color: inherit;
+                      background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+    textarea { min-height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+    input:disabled, textarea:disabled { opacity: .6; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+    button { padding: 8px 14px; font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+             background: transparent; color: inherit; }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+    #status { font-size: 14px; }
+    .ok { color: var(--green); }
+    .bad { color: var(--red); }
+    .warn { color: var(--red); font-size: 13px; margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>practiceOS Watcher</h1>
+    <p class="lead">This computer sends the steps staff take in the practice's web apps to your own practiceOS
+      server, and nowhere else. It only watches the sites listed below.</p>
+    <p id="managed" class="hint" hidden>Some settings are managed by your IT team and can't be changed here.</p>
+
+    <form id="form">
+      <h2>Server</h2>
+      <label for="server">practiceOS server address</label>
+      <input id="server" type="url" placeholder="http://localhost:8740" spellcheck="false" autocomplete="off">
+      <p id="httpWarn" class="warn" hidden>This address is not encrypted (http) and isn't on this computer.
+        Patient information would cross the network in the clear. Use https unless IT says otherwise.</p>
+
+      <label for="token">Server token</label>
+      <input id="token" type="password" spellcheck="false" autocomplete="off">
+      <p class="hint">Your practice admin gives you this (a staff token from <code>pos staff add</code>).</p>
+
+      <label for="staff">Who uses this computer</label>
+      <input id="staff" type="text" placeholder="frontdesk" spellcheck="false" autocomplete="off">
+      <p class="hint">A name for this desk or person, like "frontdesk" or "billing".</p>
+
+      <h2>Sites to learn from</h2>
+      <label for="sites">One website per line</label>
+      <textarea id="sites" spellcheck="false" placeholder="emr.example.com&#10;portal.payer.com&#10;fax.example.net"></textarea>
+      <p class="hint">Just the site name, like <code>emr.example.com</code>. Its subdomains are included.
+        Nothing is recorded on sites that aren't on this list.</p>
+
+      <div class="row">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="test">Send test event</button>
+        <span id="status" role="status"></span>
+      </div>
+    </form>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

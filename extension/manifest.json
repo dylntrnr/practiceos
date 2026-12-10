@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "practiceOS Watcher",
+  "version": "0.1.0",
+  "description": "Learns front-desk jobs from how staff use the practice's web apps, and sends the steps only to your practice's own practiceOS server.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "unlimitedStorage", "alarms", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_title": "practiceOS Watcher",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "storage": {
+    "managed_schema": "managed_schema.json"
+  }
+}

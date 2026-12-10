@@ -37,6 +37,15 @@ def seed():
     cfg = home.load_cfg() or home.init("Demo Eye Associates", "Dr. Demo (synthetic)", "1234567893")
     cfg["demo"] = True
     home.save_cfg(cfg)
+    from . import ladder, specs
+    for page in specs.pages():  # synthetic practice: its sample specs count as approved, so `do` jobs stay at `do`
+        meta, body, _ = specs.read(page)
+        if meta.get("status") != "approved":
+            specs.approve_page(page, "demo (synthetic)")
+    for job, st in (("referral-intake", "draft"), ("eligibility", "do"), ("billing-mind", "shadow"),
+                    ("patient-outreach", "do")):
+        if job in ladder.jobs():
+            ladder.set_stage(job, st, "demo")
     day = kit.day("next")
     kit.save("emr.json", {"patients": PATIENTS, "next": 1004, "documents": [], "notes": [], "appointments": [
         {"patient": "P1001", "date": day, "time": "08:30", "visit": "glaucoma follow-up"},

@@ -62,6 +62,11 @@ def file(fax, data):
     hits = emr("find", "--last", pt["last"], "--first", pt["first"], "--dob", pt["dob"])
     if len(hits) > 1:
         raise SystemExit(f"{len(hits)} charts match: {[h['id'] for h in hits]}. A person must pick; leave the fax.")
+    who = f"{pt['first']} {pt['last'][:1]}. (DOB {pt['dob']})"
+    what = (f"File referral for {who} from {ref.get('from') or 'unknown'}: "
+            f"{'existing chart ' + hits[0]['id'] if hits else 'NEW chart'}, urgency {ref.get('urgency', 'routine')}")
+    if not kit.act("referral-intake", what, {"fax": os.path.basename(fax), **d}, hits[0]["id"] if hits else None):
+        return
     pid, made = (hits[0]["id"], False) if hits else (emr("create", json.dumps(pt))["id"], True)
     title = f"Referral from {ref.get('from') or 'unknown'}" + (f" ({ref['practice']})" if ref.get("practice") else "")
     emr("attach", pid, fax, "--title", title)

@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "server": {
+      "title": "practiceOS server URL",
+      "description": "Base URL of the practice's practiceOS server, e.g. https://pos.practice.lan:8740",
+      "type": "string"
+    },
+    "token": {
+      "title": "Server token",
+      "description": "Bearer token the server expects (POS_SERVE_KEY).",
+      "type": "string"
+    },
+    "staff": {
+      "title": "Staff / device name",
+      "description": "Who uses this computer, e.g. frontdesk.",
+      "type": "string"
+    },
+    "sites": {
+      "title": "Watched sites",
+      "description": "Hostnames to learn from. Subdomains of a listed hostname are included.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

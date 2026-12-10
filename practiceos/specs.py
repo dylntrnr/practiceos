@@ -175,6 +175,20 @@ def gate(job):
     return (not bad), (f"failing: {', '.join(bad)}" if bad else f"{len(results)} approved pages pass")
 
 
+def approve_page(page, by):
+    """Approve one page as `by` (the web app: a physician's token; the CLI: a person at a terminal)."""
+    path = page if os.path.isabs(page) else home.path(page)
+    if not os.path.realpath(path).startswith(os.path.realpath(DIR) + os.sep):
+        raise ValueError("not a spec page")
+    meta, body, _ = read(path)
+    meta.update(status="approved", approved_by=by, approved_at=datetime.datetime.now().isoformat(timespec="minutes"))
+    meta["approved_sha"] = digest(meta, body)
+    with open(path, "w") as f:
+        f.write(json.dumps(meta, indent=2) + "\n" + body.lstrip("\n"))
+    from .agent import commit
+    commit(f"spec {os.path.relpath(path, home.HOME)} approved by {by}")
+
+
 def approve(target):
     """A person approves, at a terminal. The agent's shell has no terminal, so it cannot."""
     if not sys.stdin.isatty():
@@ -188,11 +202,7 @@ def approve(target):
             print("  failing:\n  " + "\n  ".join(r["errors"][:10]))
         if input(f"Approve {rel}? Type yes: ").strip().lower() != "yes":
             continue
-        meta.update(status="approved", approved_by=os.environ.get("POS_USER") or getpass.getuser(),
-                    approved_at=datetime.datetime.now().isoformat(timespec="minutes"))
-        meta["approved_sha"] = digest(meta, body)
-        with open(p, "w") as f:
-            f.write(json.dumps(meta, indent=2) + "\n" + body.lstrip("\n"))
+        approve_page(p, os.environ.get("POS_USER") or getpass.getuser())
         print(f"approved {rel}")
 
 

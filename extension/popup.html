@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>practiceOS Watcher</title>
+  <style>
+    :root { color-scheme: light dark; --red: #d93025; --muted: #6b7280; --line: #e5e7eb; }
+    @media (prefers-color-scheme: dark) { :root { --line: #374151; --muted: #9ca3af; } }
+    body { margin: 0; width: 300px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { padding: 14px 16px; }
+    h1 { font-size: 15px; margin: 0 0 10px; }
+    .state { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; background: var(--muted); }
+    .dot.on { background: var(--red); }
+    .host { font-weight: 600; word-break: break-all; }
+    .sub { color: var(--muted); font-size: 12px; }
+    button { display: block; width: 100%; margin: 6px 0; padding: 7px 10px; font: inherit; cursor: pointer;
+             border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+    button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    dl { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); display: grid;
+         grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; word-break: break-word; }
+    .err { color: var(--red); }
+    footer { margin-top: 12px; font-size: 13px; display: flex; justify-content: space-between; }
+    a { color: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>practiceOS Watcher</h1>
+    <div class="state">
+      <span id="dot" class="dot"></span>
+      <div>
+        <div id="headline">Checking this page…</div>
+        <div id="detail" class="sub"></div>
+      </div>
+    </div>
+    <button id="watch" hidden></button>
+    <button id="pause" hidden></button>
+    <dl>
+      <dt>Waiting to send</dt><dd id="queued">–</dd>
+      <dt>Last sent</dt><dd id="lastSync">–</dd>
+      <dt>Problem</dt><dd id="lastError">None</dd>
+    </dl>
+    <footer>
+      <a href="#" id="sendNow">Send now</a>
+      <a href="#" id="settings">Settings</a>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -41,7 +41,8 @@ def schemas():
 
 def shell_env():
     secrets = home.secrets()
-    env = {**os.environ, **secrets, "POS_HOME": home.HOME,
+    base = {k: v for k, v in os.environ.items() if k not in ("POS_SERVE_KEY", "POS_HOST_KEY", "POS_APPROVED")}
+    env = {**base, **secrets, "POS_HOME": home.HOME,
            "PYTHONPATH": os.pathsep.join(filter(None, [os.path.dirname(home.SRC), os.environ.get("PYTHONPATH")]))}
     return env, [v for v in secrets.values() if len(v) >= 6]
 

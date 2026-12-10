@@ -1,0 +1,6 @@
+{
+  "referral-intake": {"title": "Referral faxes", "about": "New-patient referral faxes become charts with the fax attached, then the patient gets a welcome text.", "stage": "watch", "sites": []},
+  "eligibility": {"title": "Insurance checks", "about": "Checks insurance before visits and tells patients when coverage can't be confirmed.", "stage": "watch", "sites": []},
+  "billing-mind": {"title": "Cost estimates", "about": "Estimates each patient's cost from their benefits and your fee schedule, and texts it the day before.", "stage": "watch", "sites": []},
+  "patient-outreach": {"title": "Patient texts and calls", "about": "Welcome texts, reminders, follow-up calls, and answers to patient replies.", "stage": "watch", "sites": []}
+}

@@ -20,6 +20,12 @@ sys.path.insert(0, ROOT)
 from practiceos import agent, calendar, demo, home, provider, recall  # noqa: E402
 
 demo.seed()
+from practiceos import ladder  # noqa: E402
+for _job in ladder.jobs():
+    ladder.set_stage(_job, "do", "test")
+import shutil  # noqa: E402
+shutil.rmtree(os.path.join(TMP, "specs"))  # the tests start from unapproved specs, not the demo's approved ones
+shutil.copytree(os.path.join(ROOT, "practiceos", "seed", "specs"), os.path.join(TMP, "specs"))
 ENV = {**os.environ}
 
 
@@ -198,19 +204,13 @@ class TestHarness(unittest.TestCase):
             if os.path.isfile(os.path.join(TMP, "inbox", "fax", f)):
                 os.remove(os.path.join(TMP, "inbox", "fax", f))
         when = datetime.datetime(2026, 12, 13, 3, 1)  # Sunday night: only the sweeps are due
-        self.assertIn("referral-sweep: gated", calendar.run_due(boom, now=when))
-        from practiceos import specs
-        page = os.path.join(TMP, "specs", "patient-outreach", "WhenWeMayText.md")
-        original = open(page).read()
-        meta, body, _ = specs.read(page)
-        meta.update(status="approved", approved_sha=specs.digest(meta, body))
-        with open(page, "w") as f:
-            f.write(json.dumps(meta) + "\n" + body)
+        ladder.set_stage("patient-outreach", "watch", "dr")
         try:
+            self.assertIn("referral-sweep: gated", calendar.run_due(boom, now=when))
+            ladder.set_stage("patient-outreach", "shadow", "dr")
             self.assertIn("referral-sweep: nothing to do", calendar.run_due(boom, now=when))
         finally:
-            with open(page, "w") as f:
-                f.write(original)
+            ladder.set_stage("patient-outreach", "do", "test")
 
     def test_recall_never_searches_phi(self):
         self.assertIn("nothing found", recall.search(["Delgado"]))
@@ -397,6 +397,147 @@ class TestEvals(unittest.TestCase):
         now["cases"]["x/y"]["pass_rate"] = 1.0
         self.assertEqual(self.evals.report(now, only_regressions=True), "")
         os.remove(os.path.join(self.evals.OUT, "baseline.json"))
+
+
+class TestLadder(unittest.TestCase):
+    def setUp(self):
+        self.ladder = ladder
+
+    def tearDown(self):
+        for job in ladder.jobs():
+            ladder.set_stage(job, "do", "test")
+
+    def welcome(self):
+        return subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send",
+                               "P1001", "welcome"], capture_output=True, text=True, env=ENV)
+
+    def outbox_len(self):
+        p = os.path.join(TMP, "records", "outbox.jsonl")
+        return len(open(p).readlines()) if os.path.exists(p) else 0
+
+    def test_watch_refuses(self):
+        ladder.set_stage("patient-outreach", "watch", "dr")
+        p = self.welcome()
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("watch stage", p.stderr)
+
+    def test_shadow_records_a_prediction_and_staff_grade_it(self):
+        ladder.set_stage("patient-outreach", "shadow", "dr")
+        before = self.outbox_len()
+        p = self.welcome()
+        self.assertIn("[shadow]", p.stdout)
+        self.assertEqual(self.outbox_len(), before, "a shadow action must not happen")
+        item = ladder.pending("shadow")[-1]
+        self.assertIn("Maria", item["summary"])
+        ladder.grade(item["id"], False, "maria", "We don't text Medicare patients before 9")
+        self.assertEqual(ladder.accuracy("patient-outreach"), {"graded": 1, "correct": 0, "rate": 0.0})
+        self.assertEqual(ladder.items("corrections")[-1]["note"], "We don't text Medicare patients before 9")
+        self.assertIn("19 more graded predictions", " ".join(ladder.next_step("patient-outreach")["needs"]))
+
+    def test_draft_queues_and_approval_runs_it(self):
+        ladder.set_stage("patient-outreach", "draft", "dr")
+        before = self.outbox_len()
+        self.assertIn("[draft]", self.welcome().stdout)
+        self.assertEqual(self.outbox_len(), before)
+        item = ladder.pending("queue")[-1]
+        state, result = ladder.decide(item["id"], True, "maria")
+        self.assertEqual(state, "done", result)
+        self.assertEqual(self.outbox_len(), before + 1)
+        self.assertEqual(ladder.accuracy("patient-outreach")["correct"], 1)
+        with self.assertRaises(KeyError):
+            ladder.decide(item["id"], True, "maria")  # not twice
+
+    def test_do_drops_to_draft_when_specs_break(self):
+        ok, why = ladder.may_run("billing-mind")  # at do, with no approved specs
+        self.assertTrue(ok)
+        self.assertEqual(ladder.stage("billing-mind"), "draft")
+        self.assertIn("dropped", why)
+        ladder.set_stage("billing-mind", "watch", "dr")
+        self.assertFalse(ladder.may_run("billing-mind")[0])
+
+    def test_promotion_to_do_needs_approved_specs(self):
+        ladder.set_stage("eligibility", "draft", "dr")
+        needs = " ".join(ladder.next_step("eligibility")["needs"])
+        self.assertIn("Approved specs", needs)
+        self.assertIn("30 more graded approvals", needs)
+
+
+class TestWebAPI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from practiceos import serve, staff
+        cls.doc = staff.add("drdemo", "Dr. Demo", "physician")
+        cls.desk = staff.add("maria", "Maria", "staff")
+        cls.srv = serve.make_server(0)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.srv.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        for job in ladder.jobs():
+            ladder.set_stage(job, "do", "test")
+
+    def call(self, path, token=None, body=None, raw=None):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(self.base + path, data, {"authorization": f"Bearer {token}"} if token else {})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read() or b"null") if "json" in r.headers.get("content-type", "") else r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"null")
+
+    def test_login_and_roles(self):
+        self.assertEqual(self.call("/api/me")[0], 401)
+        self.assertEqual(self.call("/api/me", self.desk)[1]["role"], "staff")
+        code, _ = self.call("/api/jobs/eligibility/stage", self.desk, {"stage": "watch"})
+        self.assertEqual(code, 403)
+        code, job = self.call("/api/jobs/eligibility/stage", self.doc, {"stage": "shadow"})
+        self.assertEqual((code, job["stage"]), (200, "shadow"))
+        self.assertEqual(self.call("/p/smith-eye/api/me", self.doc)[1]["id"], "drdemo")  # behind the host prefix
+
+    def test_watcher_events_land_in_records(self):
+        ev = [{"at": "2026-12-10T15:00:00Z", "kind": "submit", "host": "portal.example", "path": "/elig/123",
+               "fields": {"Member ID": "W1", "Password": "hunter2"}}]
+        code, out = self.call("/v1/observe", self.desk, {"device": "frontdesk-1", "events": ev})
+        self.assertEqual((code, out["kept"]), (200, 1))
+        from practiceos import observe
+        self.assertIn("portal.example/elig/{n}", observe.new_since_last())
+        self.assertEqual(observe.new_since_last(), "")
+        kept = open(glob_one(os.path.join(TMP, "records", "observed", "watch-*.jsonl"))).read()
+        self.assertNotIn("hunter2", kept)
+
+    def test_queue_through_the_api(self):
+        ladder.set_stage("patient-outreach", "draft", "dr")
+        subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1002",
+                        "welcome"], capture_output=True, env=ENV)
+        graded = ladder.accuracy("patient-outreach")["graded"]
+        code, queue = self.call("/api/queue", self.desk)
+        item = [q for q in queue if q["patient"] == "P1002"][-1]
+        code, out = self.call(f"/api/queue/{item['id']}", self.desk, {"action": "reject", "note": "not yet"})
+        self.assertEqual(out["state"], "rejected")
+        jobs = {j["job"]: j for j in self.call("/api/jobs", self.desk)[1]}
+        self.assertEqual(jobs["patient-outreach"]["accuracy"]["graded"], graded + 1)
+
+    def test_setup_and_specs(self):
+        code, s = self.call("/api/setup", self.doc)
+        self.assertEqual(code, 200)
+        self.assertIn("fees", [x["id"] for x in s["steps"]])
+        fees = open(os.path.join(TMP, "skills/billing-mind/fee-schedule.csv")).read()
+        code, s = self.call("/api/setup/upload?id=fees", self.doc, raw=fees.replace("280,180", "290,180").encode())
+        self.assertTrue(next(x for x in s["steps"] if x["id"] == "fees")["done"])
+        self.assertEqual(self.call("/api/setup/upload?id=fees", self.doc, raw=b"a,b\n1,2\n")[0], 400)
+        code, specs = self.call("/api/specs", self.desk)
+        self.assertTrue(specs and "decision:Estimate" in specs[0]["body"])
+        self.assertEqual(self.call("/api/specs/approve", self.desk, {"page": specs[0]["page"]})[0], 403)
+        self.assertEqual(self.call("/api/specs/approve", self.doc, {"page": "../config.json"})[0], 400)
+        with open(os.path.join(TMP, "skills/billing-mind/fee-schedule.csv"), "w") as f:
+            f.write(fees)
+
+
+def glob_one(pattern):
+    import glob
+    return sorted(glob.glob(pattern))[-1]
 
 
 if __name__ == "__main__":

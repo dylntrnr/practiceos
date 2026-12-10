@@ -142,6 +142,11 @@ def main():
     n = sub.add_parser("note"); n.add_argument("id"); n.add_argument("text")
     sub.add_parser("appointments").add_argument("--date", default="tomorrow")
     a = ap.parse_args()
+    if a.cmd in ("create", "attach", "note"):
+        what = {"create": "Create a chart", "attach": f"Attach {getattr(a, 'file', '')} to {getattr(a, 'id', '')}",
+                "note": f"Note on {getattr(a, 'id', '')}: {getattr(a, 'text', '')[:80]}"}[a.cmd]
+        if not kit.act("referral-intake", what, vars(a), getattr(a, "id", None)):
+            return
     use_fhir = os.environ.get("FHIR_BASE") and not kit.demo()
     result = (remote if use_fhir else local)(a.cmd, a)
     who = getattr(a, "id", None) or (result.get("id") if isinstance(result, dict) else None)

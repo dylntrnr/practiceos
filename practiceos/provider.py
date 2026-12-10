@@ -42,7 +42,8 @@ def call(cfg, system, messages, tools):
 
 
 def anthropic(cfg, system, messages, tools):
-    key = os.environ.get("ANTHROPIC_API_KEY")
+    from . import home
+    key = os.environ.get("ANTHROPIC_API_KEY") or home.secrets().get("ANTHROPIC_API_KEY")
     if not key:
         raise ModelError("set ANTHROPIC_API_KEY (from an account covered by your BAA)")
     msgs = [dict(m) for m in messages]
@@ -63,6 +64,7 @@ def anthropic(cfg, system, messages, tools):
 
 
 def openai(cfg, system, messages, tools):
+    from . import home
     out = [{"role": "system", "content": system}]
     for m in messages:
         blocks = m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]
@@ -91,7 +93,7 @@ def openai(cfg, system, messages, tools):
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["input_schema"]}} for t in tools]
     base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    r = post(base + "/chat/completions", {"authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}"}, body)
+    r = post(base + "/chat/completions", {"authorization": f"Bearer {os.environ.get('OPENAI_API_KEY') or home.secrets().get('OPENAI_API_KEY', '')}"}, body)
     choice = r["choices"][0]
     msg, content = choice["message"], []
     if msg.get("content"):

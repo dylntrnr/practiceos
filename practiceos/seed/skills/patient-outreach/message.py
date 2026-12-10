@@ -81,9 +81,14 @@ def twilio(path, form=None, method="POST"):
     return kit.http(method, url, headers={"authorization": f"Basic {auth}"}, form=form)
 
 
-def deliver(pid, kind, body):
+JOB_OF = {"estimate": "billing-mind", "coverage-problem": "eligibility"}  # template -> job; else patient-outreach
+
+
+def deliver(pid, kind, body, job="patient-outreach"):
     pt = patient(pid)
     guard(pid, pt)
+    if not kit.act(job, f"{'Text' if kind == 'sms' else 'Call'} {pt['first']} ({pid}): {body[:120]}", body, pid):
+        return
     to = e164(pt["phone"])
     if kit.demo():
         ref = f"demo-{datetime.datetime.now():%H%M%S}"
@@ -116,7 +121,7 @@ def send(pid, name, pairs):
         body = t[name].format(**fill)
     except KeyError as e:
         raise SystemExit(f"template {name} needs {e.args[0]}=...")
-    deliver(pid, "sms", body)
+    deliver(pid, "sms", body, JOB_OF.get(name, "patient-outreach"))
 
 
 def replies():

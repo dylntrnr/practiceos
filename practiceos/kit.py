@@ -73,6 +73,12 @@ def http(method, url, body=None, headers=None, form=None):
     return json.loads(raw) if raw.strip() else {}
 
 
+def act(job, summary, detail="", patient=None):
+    """Before a side effect: True to do it now; False when the job's stage records or queues it instead."""
+    from . import ladder
+    return ladder.act(job, summary, detail, patient)
+
+
 def need(*names):
     missing = [n for n in names if not os.environ.get(n)]
     if missing:

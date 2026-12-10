@@ -2,7 +2,7 @@
 
     ---
     when: 0 15 * * 1-5          (five cron fields, local time) | every 15m | 2026-12-14 07:30
-    gate: billing-mind          (optional: runs only while the approved specs of that job pass)
+    gate: billing-mind          (optional: not at the watch stage; at `do`, only while its approved specs pass)
     run: python3 skills/referral-intake/intake.py new
     ---
     The prompt; the output of `run` is put after it.
@@ -104,10 +104,10 @@ def run_due(make_agent, now=None):
         if not due(meta["when"], last, now):
             continue
         if meta.get("gate"):
-            from . import specs
-            ok, why = specs.gate(meta["gate"])
+            from . import ladder
+            ok, why = ladder.may_run(meta["gate"])
             if not ok:
-                out.append(f"{name}: gated, not run ({why}). `pos specs` shows the specs.")
+                out.append(f"{name}: gated, not run ({why}). `pos jobs` shows the ladder.")
                 continue
         st[name] = now.isoformat(timespec="minutes")
         os.makedirs(home.RECORDS, exist_ok=True)

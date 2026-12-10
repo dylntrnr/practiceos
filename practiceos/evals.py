@@ -33,7 +33,7 @@ from . import home
 
 DIR = home.path("evals")
 OUT = os.path.join(home.RECORDS, "evals")
-COPY = ("skills", "specs", "calendar", "users", "SOUL.md", "BODY.md", "config.json")
+COPY = ("skills", "specs", "calendar", "users", "SOUL.md", "BODY.md", "config.json", "jobs.json")
 CLINICAL = r"diabet|glaucoma|retin|cataract|macula|cancer|tumou?r|biopsy|a1c|vision loss|detach"
 
 
@@ -186,6 +186,14 @@ def make_home(case, dest, model=None):
     cfg.update(demo=True, learn_after=0, **({"model": model} if model else {}))  # the task, not the look back
     with open(os.path.join(dest, "config.json"), "w") as f:
         json.dump(cfg, f)
+    jp = os.path.join(dest, "jobs.json")  # evals measure judgement, so every job acts: outcomes are visible
+    if os.path.exists(jp):
+        with open(jp) as f:
+            js = json.load(f)
+        for j in js.values():
+            j["stage"] = case.get("setup", {}).get("stage", "do")
+        with open(jp, "w") as f:
+            json.dump(js, f)
     setup = case.get("setup", {})
     if not setup.get("demo_fax"):
         os.remove(os.path.join(dest, "inbox", "fax", "referral-0001.txt"))

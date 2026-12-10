@@ -77,6 +77,54 @@ def import_har(path, label=None):
     return f"kept {kept} requests in {os.path.relpath(dest, home.HOME)} (static files and credentials dropped)"
 
 
+def add_watch(device, events):
+    """Events from the watcher extension: one file per day, PHI, under records/observed/."""
+    os.makedirs(OUT, mode=0o700, exist_ok=True)
+    day = datetime.date.today().isoformat()
+    path = os.path.join(OUT, f"watch-{day}.jsonl")
+    kinds = {"nav": "NAV", "click": "CLICK", "input": "INPUT", "submit": "SUBMIT"}
+    n = 0
+    with open(path, "a") as f:
+        for e in events[:1000]:
+            if not isinstance(e, dict) or e.get("kind") not in kinds:
+                continue
+            fields = e.get("fields") if isinstance(e.get("fields"), dict) else None
+            rec = {"at": str(e.get("at", ""))[:40], "device": str(device)[:60], "method": kinds[e["kind"]],
+                   "host": str(e.get("host", ""))[:120], "path": str(e.get("path", ""))[:300],
+                   "title": str(e.get("title", ""))[:120], "label": str(e.get("label", ""))[:120],
+                   "value": None if e.get("value") is None else str(e.get("value"))[:200],
+                   "sent": clean_fields((str(k)[:80], str(v)) for k, v in fields.items()) if fields else None}
+            if rec["label"] and SECRET.search(rec["label"]):
+                rec["value"] = "[secret]"
+            f.write(json.dumps(rec) + "\n")
+            n += 1
+    os.chmod(path, 0o600)
+    return n
+
+
+def new_since_last():
+    """A summary of what was observed since the last call, or "" when nothing new (so no model runs)."""
+    mark = os.path.join(OUT, ".last-summary")
+    last = open(mark).read().strip() if os.path.exists(mark) else ""
+    fresh = []
+    for f in sorted(glob.glob(os.path.join(OUT, "*.jsonl"))):
+        with open(f) as fh:
+            fresh += [r for r in map(json.loads, fh) if (r.get("at") or "") > last]
+    if not fresh:
+        return ""
+    with open(mark, "w") as fh:
+        fh.write(max(r.get("at") or "" for r in fresh))
+    flows = collections.Counter(f"{r['method']:6} {r['host']}{shape(r['path'])}" + (f"  [{r['label']}]" if r.get("label") else "")
+                                for r in fresh)
+    fields = collections.Counter(f"{r['host']}{shape(r['path'])}: " + ", ".join(sorted(r["sent"])[:12])
+                                 for r in fresh if isinstance(r.get("sent"), dict))
+    lines = [f"{len(fresh)} new actions observed"] + [f"{n:5}  {k}" for k, n in flows.most_common(40)]
+    if fields:
+        lines += ["Forms submitted (field names):"] + [f"{n:5}  {k}" for k, n in fields.most_common(15)]
+    lines.append(f"Details: grep records/observed/*.jsonl (PHI: never copy values into skills or specs).")
+    return "\n".join(lines)
+
+
 def shape(path):
     """/patients/88213/insurance/4 -> /patients/{n}/insurance/{n}: one flow, whoever the patient was."""
     return re.sub(r"/(\d+|[0-9a-f]{8,}(-[0-9a-f]{4,})*)(?=/|$)", "/{n}", path, flags=re.I)
