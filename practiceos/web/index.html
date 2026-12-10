@@ -1,0 +1,1302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>practiceOS</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --surface-2: #f0f2ef;
+  --text: #1c2321;
+  --muted: #5b6662;
+  --border: #d9dedb;
+  --accent: #0f6e66;
+  --accent-hover: #0b5852;
+  --accent-soft: #e3f1ef;
+  --on-accent: #ffffff;
+  --focus: #1b7f9e;
+  --ok: #1f7a3d;
+  --ok-soft: #e4f3e8;
+  --warn: #93590a;
+  --warn-soft: #fbf0dc;
+  --bad: #b42318;
+  --bad-soft: #fbe7e5;
+  --st-watch: #5d6b78;
+  --st-watch-soft: #e8ecf0;
+  --st-shadow: #6a4bc4;
+  --st-shadow-soft: #eee9fb;
+  --st-draft: #a35a00;
+  --st-draft-soft: #fbeedb;
+  --st-do: #1f7a3d;
+  --st-do-soft: #e4f3e8;
+  --shadow: 0 1px 2px rgba(20, 30, 28, .06), 0 1px 3px rgba(20, 30, 28, .05);
+  --radius: 12px;
+  --nav-h: 64px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111615;
+    --surface: #1a201f;
+    --surface-2: #222a28;
+    --text: #e7ecea;
+    --muted: #a2aeaa;
+    --border: #33403c;
+    --accent: #4fc1b4;
+    --accent-hover: #6fd3c7;
+    --accent-soft: #183532;
+    --on-accent: #062522;
+    --focus: #7cc7e0;
+    --ok: #6fcf8b;
+    --ok-soft: #173123;
+    --warn: #e7b25a;
+    --warn-soft: #362a14;
+    --bad: #f08a80;
+    --bad-soft: #3a1d1a;
+    --st-watch: #a7b4c0;
+    --st-watch-soft: #252e35;
+    --st-shadow: #b6a1f5;
+    --st-shadow-soft: #2a2440;
+    --st-draft: #f0b25e;
+    --st-draft-soft: #382a15;
+    --st-do: #6fcf8b;
+    --st-do-soft: #173123;
+    --shadow: none;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, h4, h5 { line-height: 1.25; margin: 0; }
+p { margin: 0 0 .75em; }
+a { color: var(--accent); }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+[hidden] { display: none !important; }
+
+/* Header and nav */
+.top {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.top-inner {
+  max-width: 980px; margin: 0 auto;
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 16px; min-height: 60px;
+}
+.brand { font-weight: 700; font-size: 19px; letter-spacing: -.01em; white-space: nowrap; }
+.brand small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); min-width: 0; }
+.who .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+nav.tabs { display: flex; gap: 4px; }
+nav.tabs a {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 8px 14px;
+  border-radius: 10px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 16px;
+  position: relative;
+}
+nav.tabs a:hover { color: var(--text); background: var(--surface-2); }
+nav.tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+nav.tabs svg { width: 22px; height: 22px; flex: none; }
+.badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; line-height: 1;
+}
+@media (max-width: 759px) {
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    justify-content: space-around; gap: 0;
+  }
+  nav.tabs a { flex: 1 1 0; flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 12px; min-width: 0; }
+  nav.tabs a .badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 20px; height: 20px; font-size: 12px; }
+  body.has-nav main { padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
+  .brand small { max-width: 45vw; }
+}
+@media (min-width: 760px) {
+  nav.tabs svg { display: none; }
+}
+
+main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+.view-head { margin: 4px 0 20px; }
+.view-head h1 { font-size: 28px; letter-spacing: -.01em; }
+.view-head p { color: var(--muted); margin: 6px 0 0; }
+
+section.block { margin: 0 0 36px; }
+section.block > header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+section.block > header h2 { font-size: 21px; }
+.count { color: var(--muted); font-size: 15px; }
+.lead { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
+
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 18px; margin: 0 0 14px;
+}
+.stack > * + * { margin-top: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+.meta .pt { color: var(--text); font-weight: 600; }
+.summary { font-size: 18px; font-weight: 600; margin: 0 0 8px; white-space: pre-wrap; }
+.tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+
+details.more { margin: 6px 0 12px; }
+details.more > summary {
+  cursor: pointer; color: var(--accent); font-weight: 600; font-size: 15px;
+  display: inline-flex; align-items: center; min-height: 44px; list-style: none;
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "\25B8"; display: inline-block; width: 1.2em; transition: transform .15s; }
+details.more[open] > summary::before { transform: rotate(90deg); }
+.detail { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 15px; }
+
+/* Buttons and forms */
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 18px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-weight: 600; font-size: 16px; cursor: pointer; text-decoration: none; line-height: 1.2;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { color: var(--bad); border-color: currentColor; background: var(--surface); }
+.btn.danger:hover { background: var(--bad-soft); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.btn.small { min-height: 44px; padding: 8px 12px; font-size: 15px; }
+.linkbtn {
+  background: none; border: 0; padding: 10px 4px; min-height: 44px; cursor: pointer;
+  color: var(--muted); text-decoration: underline; font-size: 15px;
+}
+.linkbtn:hover { color: var(--text); }
+label.f { display: block; font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+.hint { color: var(--muted); font-size: 14px; font-weight: 400; }
+input[type=text], input[type=password], input[type=email], input[type=url], input[type=tel], input[type=number], textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); font-size: 16px;
+}
+input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
+textarea { min-height: 88px; resize: vertical; }
+input[type=file] { font-size: 15px; max-width: 100%; min-height: 44px; }
+input[type=checkbox] { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.field { margin: 0 0 14px; }
+.panel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+.checkline { display: flex; gap: 12px; align-items: flex-start; font-weight: 600; margin: 0 0 12px; cursor: pointer; }
+
+/* Messages */
+.msg { border-radius: 10px; padding: 10px 14px; font-size: 15px; margin: 10px 0 0; }
+.msg:empty { display: none; }
+.msg.err { background: var(--bad-soft); color: var(--bad); }
+.msg.ok { background: var(--ok-soft); color: var(--ok); }
+.msg.info { background: var(--surface-2); color: var(--muted); }
+.errbox { background: var(--bad-soft); color: var(--bad); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 14px; }
+.errbox .row { margin-top: 10px; }
+.empty {
+  border: 1px dashed var(--border); border-radius: var(--radius); padding: 22px 18px;
+  color: var(--muted); text-align: center; background: transparent;
+}
+.empty strong { display: block; color: var(--text); font-size: 17px; margin-bottom: 2px; }
+.loading { color: var(--muted); padding: 12px 0; }
+.banner {
+  background: var(--accent-soft); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 24px;
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between;
+}
+.done-note { color: var(--ok); font-weight: 600; }
+.foot { color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Activity */
+ul.activity { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+ul.activity li { padding: 12px 16px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 7.5em 1fr; gap: 12px; }
+ul.activity li:first-child { border-top: 0; }
+ul.activity time { color: var(--muted); font-size: 14px; padding-top: 2px; }
+ul.activity .t { white-space: pre-wrap; }
+@media (max-width: 479px) { ul.activity li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Ladder */
+.st-watch { --st: var(--st-watch); --st-soft: var(--st-watch-soft); }
+.st-shadow { --st: var(--st-shadow); --st-soft: var(--st-shadow-soft); }
+.st-draft { --st: var(--st-draft); --st-soft: var(--st-draft-soft); }
+.st-do { --st: var(--st-do); --st-soft: var(--st-do-soft); }
+.stage-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 999px; color: var(--st); background: var(--st-soft); }
+.stage-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st); }
+ol.ladder { list-style: none; margin: 16px 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+ol.ladder li { text-align: center; font-size: 13px; color: var(--muted); position: relative; padding-top: 34px; line-height: 1.25; }
+ol.ladder li::before {
+  content: ""; position: absolute; top: 13px; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--border);
+}
+ol.ladder li .dot {
+  position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+  width: 26px; height: 26px; border-radius: 50%; background: var(--surface); border: 3px solid var(--border);
+  display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: var(--on-accent);
+}
+ol.ladder li.past::before { background: var(--st); opacity: .45; }
+ol.ladder li.past .dot { background: var(--st); border-color: var(--st); opacity: .7; }
+ol.ladder li.now::before { background: var(--st); }
+ol.ladder li.now .dot { background: var(--st); border-color: var(--st); box-shadow: 0 0 0 5px var(--st-soft); }
+ol.ladder li.now { color: var(--st); font-weight: 800; }
+.job-head { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.job-head h2 { font-size: 20px; }
+.about { color: var(--muted); margin: 6px 0 0; font-size: 15px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.fact { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+.fact .k { font-size: 13px; color: var(--muted); }
+.fact .v { font-weight: 700; font-size: 17px; }
+.bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 6px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+@media (max-width: 479px) { .facts { grid-template-columns: 1fr; } }
+.needs { margin: 6px 0 0; padding-left: 1.2em; }
+.needs li { margin: 2px 0; }
+.gate { display: flex; gap: 8px; align-items: flex-start; border-radius: 10px; padding: 10px 12px; font-size: 15px; margin: 12px 0 0; }
+.gate.ok { background: var(--ok-soft); color: var(--ok); }
+.gate.no { background: var(--warn-soft); color: var(--warn); }
+.gate b { white-space: nowrap; }
+
+/* Chat */
+.chat-log { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
+.bubble { max-width: 88%; padding: 12px 16px; border-radius: 16px; white-space: normal; }
+.bubble.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.bubble.it { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+.bubble.it.err { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.bubble.working { color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin 1s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } details.more > summary::before { transition: none; } }
+.chat-form { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 4px; }
+@media (max-width: 759px) { .chat-form { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); } }
+.chat-form textarea { min-height: 64px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+
+/* Tests / markdown */
+.md { font-size: 15px; }
+.md h3 { font-size: 19px; margin: 18px 0 8px; }
+.md h4 { font-size: 17px; margin: 16px 0 6px; }
+.md h5, .md h6 { font-size: 15px; margin: 14px 0 6px; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0 0 .75em; padding-left: 1.4em; }
+.md pre { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 14px; margin: 0 0 .75em; }
+.md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { margin: 0 0 .75em; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.tablewrap { overflow-x: auto; margin: 0 0 1em; border: 1px solid var(--border); border-radius: 8px; max-width: 100%; }
+.md table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.md th, .md td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; min-width: 6em; }
+.md thead th { border-top: 0; background: var(--surface-2); font-weight: 700; }
+.md .al-r { text-align: right; } .md .al-c { text-align: center; }
+.status { display: inline-block; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 999px; }
+.status.approved { color: var(--ok); background: var(--ok-soft); }
+.status.draft { color: var(--warn); background: var(--warn-soft); }
+.status.changed { color: var(--bad); background: var(--bad-soft); }
+.tally { font-size: 15px; margin: 8px 0 0; }
+.tally .fail { color: var(--bad); font-weight: 700; }
+.tally .pass { color: var(--ok); font-weight: 700; }
+ul.errs { margin: 10px 0 0; padding: 10px 14px 10px 30px; background: var(--bad-soft); color: var(--bad); border-radius: 10px; font-size: 14px; }
+
+/* Setup */
+.progress { margin: 0 0 20px; }
+.progress .bar { height: 10px; border-radius: 5px; }
+.progress .label { font-weight: 700; font-size: 18px; }
+details.step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin: 0 0 12px; box-shadow: var(--shadow); }
+details.step > summary {
+  list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: center;
+  padding: 14px 16px; min-height: 60px; border-radius: var(--radius);
+}
+details.step > summary::-webkit-details-marker { display: none; }
+details.step > summary .ttl { font-weight: 700; flex: 1; min-width: 0; }
+details.step > summary .chev { color: var(--muted); transition: transform .15s; }
+details.step[open] > summary .chev { transform: rotate(90deg); }
+.tick { width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; border: 2px solid var(--border); color: transparent; font-weight: 800; }
+.tick.on { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+details.step .body { padding: 0 16px 16px; }
+.step-state { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.step-state.on { color: var(--ok); font-weight: 700; }
+
+/* Login */
+.gatecard { max-width: 460px; margin: 12vh auto 0; text-align: center; padding: 32px 24px; }
+.gatecard h1 { font-size: 26px; margin-bottom: 12px; }
+.gatecard p { color: var(--muted); }
+.gatecard .big { color: var(--text); font-size: 19px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <div class="top-inner">
+    <div class="brand">practiceOS<small id="practice"></small></div>
+    <nav class="tabs" id="nav" aria-label="Main"></nav>
+    <div class="who"><span class="name" id="who"></span><button type="button" class="linkbtn" id="signout">Sign out</button></div>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <p class="loading" id="boot">Loading…</p>
+</main>
+<script>
+'use strict';
+(function () {
+  // ---------- constants ----------
+  const STAGES = ['watch', 'shadow', 'draft', 'do'];
+  const STAGE_NAME = { watch: 'Learning', shadow: 'Practicing', draft: 'Needs approval', do: 'Doing it' };
+  const STAGE_HELP = {
+    watch: 'It watches how your team does this job and takes notes.',
+    shadow: 'It guesses what your team will do. You tell it if it was right.',
+    draft: 'It does the work, and a person approves each one before it counts.',
+    do: 'It does this job on its own.'
+  };
+  const TOKEN_KEY = 'practiceos.token';
+  const POLL_MS = 30000;
+  const ICONS = {
+    today: '<path d="M4 6h16M4 12h16M4 18h10" />',
+    jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+    ask: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    tests: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+    setup: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
+  };
+
+  // ---------- state ----------
+  let token = null;
+  let me = null;
+  let jobsCache = [];
+  let current = null;
+  let signedOut = false;
+  const views = {};
+
+  // ---------- small helpers ----------
+  function h(tag, attrs) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) {
+        const v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k === 'html') el.innerHTML = v; // only ever given output of md(), which escapes
+        else if (k.slice(0, 2) === 'on' && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (let i = 2; i < arguments.length; i++) append(el, arguments[i]);
+    return el;
+  }
+  function append(el, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(x => append(el, x)); return; }
+    el.append(c instanceof Node ? c : String(c));
+  }
+  function put(el) { for (let i = 1; i < arguments.length; i++) append(el, arguments[i]); return el; } // skips null, unlike Element.append
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+  function stageName(s) { return STAGE_NAME[s] || String(s || ''); }
+  function jobTitle(id) {
+    const j = jobsCache.find(x => x.job === id);
+    if (j && j.title) return j.title;
+    return String(id || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
+  }
+  function patientText(p) {
+    if (p == null || p === '') return '';
+    if (typeof p === 'string' || typeof p === 'number') return String(p);
+    return String(p.name || p.display || p.label || p.id || '');
+  }
+  function toDate(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v)) v = Number(v);
+    if (typeof v === 'number') return new Date(v < 1e12 ? v * 1000 : v);
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function when(v) {
+    const d = toDate(v);
+    if (!d) return v ? String(v) : '';
+    const secs = (Date.now() - d.getTime()) / 1000;
+    if (secs >= 0 && secs < 60) return 'just now';
+    if (secs >= 0 && secs < 3600) return Math.round(secs / 60) + ' min ago';
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'Today ' + t;
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'Yesterday ' + t;
+    return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + t;
+  }
+  function timeEl(v) {
+    const d = toDate(v);
+    return h('time', d ? { datetime: d.toISOString(), title: d.toLocaleString() } : null, when(v));
+  }
+  function isPhysician() { return !!me && me.role === 'physician'; }
+  function msgBox() { return h('div', { class: 'msg', role: 'status', 'aria-live': 'polite' }); }
+  function setMsg(box, kind, text) { box.className = 'msg ' + kind; box.textContent = text || ''; }
+  function busy(btn, on, label) {
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'Working…'; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    else { if (btn.dataset.label) btn.textContent = btn.dataset.label; btn.disabled = false; btn.removeAttribute('aria-busy'); }
+  }
+  function errorBox(message, retry) {
+    return h('div', { class: 'errbox', role: 'alert' },
+      h('div', null, message),
+      retry ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: retry }, 'Try again')) : null);
+  }
+  function emptyBox(title, text) { return h('div', { class: 'empty' }, h('strong', null, title), text || null); }
+
+  // ---------- safe markdown ----------
+  function inline(src) {
+    return String(src).split(/(`[^`]+`)/).map((part, i) => {
+      if (i % 2 === 1) return '<code>' + esc(part.slice(1, -1)) + '</code>';
+      return esc(part)
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1')
+        .replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/__([^_]+?)__/g, '<strong>$1</strong>')
+        .replace(/(^|[^*\w])\*([^*\s](?:[^*]*?[^*\s])?)\*(?!\w)/g, '$1<em>$2</em>');
+    }).join('');
+  }
+  function md(src) {
+    const lines = String(src == null ? '' : src).replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    const isSep = l => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l) && l.indexOf('-') >= 0 && (l.indexOf('|') >= 0);
+    const cells = l => {
+      let t = l.trim();
+      if (t.startsWith('|')) t = t.slice(1);
+      if (t.endsWith('|') && !t.endsWith('\\|')) t = t.slice(0, -1);
+      const res = []; let cur = '';
+      for (let k = 0; k < t.length; k++) {
+        if (t[k] === '\\' && t[k + 1] === '|') { cur += '|'; k++; }
+        else if (t[k] === '|') { res.push(cur.trim()); cur = ''; }
+        else cur += t[k];
+      }
+      res.push(cur.trim());
+      return res;
+    };
+    const RE = {
+      fence: /^\s{0,3}(```+|~~~+)/,
+      head: /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/,
+      hr: /^\s{0,3}([-*_])(\s*\1){2,}\s*$/,
+      li: /^\s*([-*+]|\d+[.)])\s+(.*)$/,
+      quote: /^\s{0,3}>\s?(.*)$/
+    };
+    const tableStart = k => lines[k].indexOf('|') >= 0 && k + 1 < lines.length && isSep(lines[k + 1]);
+    const startsBlock = k => RE.fence.test(lines[k]) || RE.head.test(lines[k]) || RE.hr.test(lines[k]) ||
+      RE.li.test(lines[k]) || RE.quote.test(lines[k]) || tableStart(k);
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      let m;
+      if (/^\s*$/.test(l)) { i++; continue; }
+      if ((m = l.match(RE.fence))) {
+        const fence = m[1]; const buf = []; i++;
+        while (i < lines.length && !lines[i].trim().startsWith(fence)) { buf.push(lines[i]); i++; }
+        i++;
+        out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+        continue;
+      }
+      if ((m = l.match(RE.head))) {
+        const n = Math.min(6, m[1].length + 2);
+        out.push('<h' + n + '>' + inline(m[2]) + '</h' + n + '>');
+        i++; continue;
+      }
+      if (RE.hr.test(l)) { out.push('<hr>'); i++; continue; }
+      if (tableStart(i)) {
+        const head = cells(l);
+        const aligns = cells(lines[i + 1]).map(c => /^:-+:$/.test(c) ? 'al-c' : /-+:$/.test(c) ? 'al-r' : '');
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].indexOf('|') >= 0 && !/^\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }
+        const cell = (tag, txt, k) => '<' + tag + (aligns[k] ? ' class="' + aligns[k] + '"' : '') + '>' + inline(txt == null ? '' : txt) + '</' + tag + '>';
+        let html = '<div class="tablewrap"><table><thead><tr>' + head.map((c, k) => cell('th', c, k)).join('') + '</tr></thead><tbody>';
+        rows.forEach(r => { html += '<tr>' + head.map((_, k) => cell('td', r[k], k)).join('') + '</tr>'; });
+        out.push(html + '</tbody></table></div>');
+        continue;
+      }
+      if (RE.quote.test(l)) {
+        const buf = [];
+        while (i < lines.length && (m = lines[i].match(RE.quote))) { buf.push(m[1]); i++; }
+        out.push('<blockquote>' + md(buf.join('\n')) + '</blockquote>');
+        continue;
+      }
+      if ((m = l.match(RE.li))) {
+        const ordered = /\d/.test(m[1]);
+        const items = [];
+        while (i < lines.length && (m = lines[i].match(RE.li)) && /\d/.test(m[1]) === ordered) {
+          let text = m[2]; i++;
+          while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !RE.li.test(lines[i])) { text += '\n' + lines[i].trim(); i++; }
+          items.push('<li>' + inline(text).replace(/\n/g, '<br>') + '</li>');
+        }
+        out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+        continue;
+      }
+      const buf = [l]; i++;
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !startsBlock(i)) { buf.push(lines[i]); i++; }
+      out.push('<p>' + buf.map(x => inline(x.trim())).join('<br>') + '</p>');
+    }
+    return out.join('\n');
+  }
+  function richDetail(d) {
+    if (d == null || d === '') return h('p', { class: 'hint' }, 'No more detail.');
+    if (typeof d === 'string') return h('div', { class: 'md', html: md(d) });
+    if (Array.isArray(d)) return h('pre', { class: 'md' }, JSON.stringify(d, null, 2));
+    if (typeof d === 'object') {
+      return h('div', { class: 'md' }, Object.keys(d).map(k => {
+        const v = d[k];
+        return h('p', null, h('strong', null, k.replace(/[_-]+/g, ' ') + ': '),
+          typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+      }));
+    }
+    return h('p', null, String(d));
+  }
+
+  // ---------- token & API ----------
+  function readToken() {
+    let fromUrl = null;
+    try {
+      const url = new URL(location.href);
+      fromUrl = url.searchParams.get('t');
+      if (url.searchParams.has('t')) {
+        url.searchParams.delete('t');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch (e) { /* ignore */ }
+    if (fromUrl) {
+      token = fromUrl;
+      try { localStorage.setItem(TOKEN_KEY, fromUrl); } catch (e) { /* storage blocked: keep in memory */ }
+    } else {
+      try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { token = null; }
+    }
+  }
+  function forgetToken() {
+    token = null;
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+  }
+  class ApiError extends Error {
+    constructor(message, status) { super(message); this.status = status; }
+  }
+  function errText(data, status) {
+    let m = null;
+    if (data && typeof data === 'object') {
+      const e = data.error != null ? data.error : (data.message != null ? data.message : data.detail);
+      if (typeof e === 'string') m = e;
+      else if (e && typeof e.message === 'string') m = e.message;
+      else if (data.ok === false && typeof data.result === 'string') m = data.result;
+    }
+    if (m) return m;
+    if (status === 403) return 'Only the physician can do this.';
+    if (status === 404) return 'That item is not there any more. It may have been handled already.';
+    if (status === 409) return 'Someone else already handled this.';
+    if (status >= 500) return 'practiceOS ran into a problem. Please try again in a moment.';
+    if (status >= 400) return 'That did not work (error ' + status + ').';
+    return 'That did not work.';
+  }
+  async function api(path, opts) {
+    opts = opts || {};
+    const method = opts.method || 'GET';
+    const headers = { 'Accept': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    let body;
+    if (opts.raw !== undefined) { body = opts.raw; headers['Content-Type'] = opts.contentType || 'text/plain'; }
+    else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json'; }
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeout || 30000) : null;
+    let res, text = '';
+    try {
+      // RELATIVE path on purpose: the page may be served under a prefix like /p/<practice>/
+      res = await fetch(path, { method, headers, body, cache: 'no-store', credentials: 'same-origin', signal: ctl ? ctl.signal : undefined });
+      text = await res.text();
+    } catch (e) {
+      throw new ApiError(e && e.name === 'AbortError'
+        ? 'This is taking too long. Please try again.'
+        : 'Can’t reach practiceOS. Check the connection and try again.', 0);
+    } finally { if (timer) clearTimeout(timer); }
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (res.status === 401) { showLogin(false); throw new ApiError('Please sign in again.', 401); }
+    if (!res.ok) throw new ApiError(errText(data, res.status), res.status);
+    if (data && typeof data === 'object' && !Array.isArray(data) && data.ok === false) throw new ApiError(errText(data, res.status), res.status);
+    return data;
+  }
+  const asList = d => Array.isArray(d) ? d : (d && Array.isArray(d.items) ? d.items : []);
+
+  // ---------- shell ----------
+  const main = document.getElementById('main');
+  function showLogin(byChoice) {
+    signedOut = true;
+    forgetToken();
+    document.body.classList.remove('has-nav');
+    document.getElementById('top').hidden = true;
+    put(clear(main), h('div', { class: 'card gatecard' },
+      h('h1', null, 'practiceOS'),
+      byChoice ? h('p', { class: 'big' }, 'You are signed out.') : null,
+      h('p', { class: 'big' }, 'Ask your practice admin for your login link.'),
+      h('p', null, 'Each person has their own link. Open it on this computer or phone to sign in.')));
+    document.title = 'practiceOS';
+  }
+  function tabsFor() {
+    const t = [['today', 'Today'], ['jobs', 'Jobs'], ['ask', 'Ask'], ['tests', 'Tests']];
+    if (isPhysician()) t.push(['setup', 'Setup']);
+    return t;
+  }
+  function buildNav() {
+    const nav = clear(document.getElementById('nav'));
+    tabsFor().forEach(([id, label]) => {
+      const a = h('a', { href: '#' + id, 'data-view': id },
+        h('span', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[id] + '</svg>' }).firstChild,
+        h('span', null, label));
+      if (id === 'today') a.append(h('span', { class: 'badge', id: 'todayBadge', hidden: true }));
+      nav.append(a);
+    });
+  }
+  function setBadge(n) {
+    const b = document.getElementById('todayBadge');
+    if (!b) return;
+    if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); b.setAttribute('aria-label', n + ' waiting'); }
+    else b.hidden = true;
+  }
+  function route() {
+    if (signedOut) return;
+    let name = (location.hash || '').replace(/^#\/?/, '') || 'today';
+    if (!views[name] || !tabsFor().some(t => t[0] === name)) name = 'today';
+    const changed = current !== name;
+    current = name;
+    Object.keys(views).forEach(k => { views[k].el.hidden = k !== name; });
+    document.querySelectorAll('#nav a').forEach(a => {
+      if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    document.title = (views[name].title === 'Today' ? '' : views[name].title + ' · ') + 'practiceOS';
+    views[name].load();
+    if (changed) { window.scrollTo(0, 0); }
+  }
+  function viewShell(id, title, lead) {
+    const el = h('div', { id: 'view-' + id, hidden: true },
+      h('div', { class: 'view-head' }, h('h1', null, title), lead ? h('p', null, lead) : null));
+    main.append(el);
+    return el;
+  }
+
+  // ---------- keyed list (keeps cards the person is working in) ----------
+  function reconcile(container, map, items, make) {
+    const want = [];
+    const ids = new Set();
+    items.forEach(it => {
+      const id = String(it.id);
+      ids.add(id);
+      let el = map.get(id);
+      if (!el) { el = make(it); map.set(id, el); }
+      want.push(el);
+    });
+    for (const [id, el] of Array.from(map.entries())) {
+      if (ids.has(id)) continue;
+      const working = el.contains(document.activeElement) || el.dataset.busy === '1' || el.dataset.done === '1';
+      if (working) { want.push(el); continue; }
+      el.remove(); map.delete(id);
+    }
+    let cursor = container.firstChild;
+    want.forEach(el => {
+      if (el === cursor) cursor = cursor.nextSibling;
+      else container.insertBefore(el, cursor);
+    });
+    while (cursor) { const next = cursor.nextSibling; if (!want.includes(cursor)) cursor.remove(); cursor = next; }
+  }
+
+  // ---------- Today ----------
+  function buildToday() {
+    const el = viewShell('today', 'Today', null);
+    const banner = h('div');
+    const qList = h('div'); const qEmpty = h('div'); const qErr = h('div'); const qCount = h('span', { class: 'count' });
+    const sList = h('div'); const sEmpty = h('div'); const sErr = h('div'); const sCount = h('span', { class: 'count' });
+    const aWrap = h('div');
+    const updated = h('span');
+    const refreshBtn = h('button', { type: 'button', class: 'linkbtn', onclick: () => load(false) }, 'Refresh');
+    el.append(banner,
+      h('section', { class: 'block', 'aria-labelledby': 'h-queue' },
+        h('header', null, h('h2', { id: 'h-queue' }, 'Needs your OK'), qCount),
+        h('p', { class: 'lead' }, 'I did these. Please check each one before it goes out.'),
+        qErr, qEmpty, qList),
+      h('section', { class: 'block', 'aria-labelledby': 'h-shadow' },
+        h('header', null, h('h2', { id: 'h-shadow' }, 'Was I right?'), sCount),
+        h('p', { class: 'lead' }, 'These are my guesses about what your team would do. Each answer teaches me how your office works.'),
+        sErr, sEmpty, sList),
+      h('section', { class: 'block', 'aria-labelledby': 'h-act' },
+        h('header', null, h('h2', { id: 'h-act' }, 'What I did')),
+        aWrap),
+      h('div', { class: 'foot' }, updated, refreshBtn));
+    const qMap = new Map(), sMap = new Map();
+    let loading = false, everLoaded = false, nQ = 0, nS = 0;
+
+    function meta(it) {
+      return h('div', { class: 'meta' },
+        h('span', { class: 'tag' }, jobTitle(it.job)),
+        patientText(it.patient) ? h('span', { class: 'pt' }, patientText(it.patient)) : null,
+        it.at ? timeEl(it.at) : null);
+    }
+    function more(it) {
+      return h('details', { class: 'more' }, h('summary', null, 'Show details'), h('div', { class: 'detail' }, richDetail(it.detail)));
+    }
+    function finish(card, text, kind) {
+      card.dataset.done = '1'; card.dataset.busy = '';
+      const actions = card.querySelector('.actions'); if (actions) actions.remove();
+      const panel = card.querySelector('.panel'); if (panel) panel.remove();
+      const box = card.querySelector('.msg'); setMsg(box, kind || 'ok', text);
+      setTimeout(() => { if (!card.contains(document.activeElement)) { card.dataset.done = ''; } }, 8000);
+    }
+    function resultText(r) {
+      if (r == null || r === true) return '';
+      if (typeof r === 'string') return r;
+      if (typeof r === 'object') return r.message || r.text || r.summary || '';
+      return String(r);
+    }
+
+    function queueCard(it) {
+      const msg = msgBox();
+      const note = h('textarea', { id: 'rn-' + it.id, rows: 3 });
+      const panel = h('div', { class: 'panel', hidden: true });
+      const card = h('article', { class: 'card' }, meta(it), h('p', { class: 'summary' }, it.summary || '(No summary)'), more(it));
+      const approve = h('button', { type: 'button', class: 'btn primary' }, 'Approve');
+      const reject = h('button', { type: 'button', class: 'btn danger' }, 'Reject');
+      const send = h('button', { type: 'button', class: 'btn danger' }, 'Send rejection');
+      const cancel = h('button', { type: 'button', class: 'btn' }, 'Cancel');
+      panel.append(h('label', { class: 'f', for: 'rn-' + it.id }, 'What is wrong with it? ', h('span', { class: 'hint' }, '(I will learn from this)')), note,
+        h('div', { class: 'row', style: 'margin-top:10px' }, send, cancel));
+      const actions = h('div', { class: 'row actions' }, approve, reject);
+      card.append(actions, panel, msg);
+      async function act(action, btn) {
+        const text = note.value.trim();
+        if (action === 'reject' && !text) { setMsg(msg, 'err', 'Please say what is wrong, so I can fix it next time.'); note.focus(); return; }
+        card.dataset.busy = '1'; setMsg(msg, 'info', '');
+        [approve, reject, send, cancel].forEach(b => { b.disabled = true; });
+        busy(btn, true, action === 'approve' ? 'Approving…' : 'Sending…');
+        try {
+          const r = await api('api/queue/' + encodeURIComponent(it.id), { method: 'POST', body: { action, note: text } });
+          const extra = resultText(r && r.result);
+          finish(card, (action === 'approve' ? 'Approved.' : 'Rejected. Thanks for the note.') + (extra ? ' ' + extra : ''));
+          nQ = Math.max(0, nQ - 1); counts();
+        } catch (e) {
+          card.dataset.busy = '';
+          busy(btn, false);
+          [approve, reject, send, cancel].forEach(b => { b.disabled = false; });
+          if (e.status !== 401) setMsg(msg, 'err', e.message);
+        }
+      }
+      approve.addEventListener('click', () => act('approve', approve));
+      reject.addEventListener('click', () => { panel.hidden = false; actions.hidden = true; note.focus(); });
+      cancel.addEventListener('click', () => { panel.hidden = true; actions.hidden = false; setMsg(msg, 'info', ''); reject.focus(); });
+      send.addEventListener('click', () => act('reject', send));
+      return card;
+    }
+
+    function shadowCard(it) {
+      const msg = msgBox();
+      const note = h('textarea', { id: 'sn-' + it.id, rows: 3 });
+      const panel = h('div', { class: 'panel', hidden: true });
+      const card = h('article', { class: 'card' }, meta(it),
+        h('div', { class: 'hint' }, 'My guess:'), h('p', { class: 'summary' }, it.summary || '(No summary)'), more(it));
+      const right = h('button', { type: 'button', class: 'btn primary' }, 'Right');
+      const wrong = h('button', { type: 'button', class: 'btn' }, 'Wrong');
+      const send = h('button', { type: 'button', class: 'btn primary' }, 'Send');
+      const cancel = h('button', { type: 'button', class: 'btn' }, 'Cancel');
+      panel.append(h('label', { class: 'f', for: 'sn-' + it.id }, 'What should have happened?'), note,
+        h('div', { class: 'row', style: 'margin-top:10px' }, send, cancel));
+      const actions = h('div', { class: 'row actions' }, right, wrong);
+      card.append(actions, panel, msg);
+      async function grade(correct, btn) {
+        const text = note.value.trim();
+        if (!correct && !text) { setMsg(msg, 'err', 'Please tell me what should have happened. That is how I learn.'); note.focus(); return; }
+        card.dataset.busy = '1'; setMsg(msg, 'info', '');
+        [right, wrong, send, cancel].forEach(b => { b.disabled = true; });
+        busy(btn, true, 'Saving…');
+        try {
+          await api('api/shadow/' + encodeURIComponent(it.id), { method: 'POST', body: { correct, note: correct ? '' : text } });
+          finish(card, correct ? 'Thanks. Marked right.' : 'Thanks. I will learn from this.');
+          nS = Math.max(0, nS - 1); counts();
+        } catch (e) {
+          card.dataset.busy = '';
+          busy(btn, false);
+          [right, wrong, send, cancel].forEach(b => { b.disabled = false; });
+          if (e.status !== 401) setMsg(msg, 'err', e.message);
+        }
+      }
+      right.addEventListener('click', () => grade(true, right));
+      wrong.addEventListener('click', () => { panel.hidden = false; actions.hidden = true; note.focus(); });
+      cancel.addEventListener('click', () => { panel.hidden = true; actions.hidden = false; setMsg(msg, 'info', ''); wrong.focus(); });
+      send.addEventListener('click', () => grade(false, send));
+      return card;
+    }
+
+    function counts() {
+      qCount.textContent = nQ ? plural(nQ, 'item') + ' waiting' : '';
+      sCount.textContent = nS ? plural(nS, 'guess', 'guesses') + ' to check' : '';
+      setBadge(nQ + nS);
+    }
+    function renderList(res, list, map, emptyEl, errEl, make, emptyTitle, emptyText, silent) {
+      clear(errEl);
+      if (res.status === 'rejected') {
+        if (res.reason && res.reason.status === 401) return null;
+        if (silent && everLoaded) errEl.append(h('p', { class: 'msg err' }, 'Could not refresh: ' + res.reason.message + ' Showing what I had before.'));
+        else errEl.append(errorBox(res.reason.message, () => load(false)));
+        return null;
+      }
+      const items = asList(res.value);
+      reconcile(list, map, items, make);
+      clear(emptyEl);
+      if (!list.children.length) emptyEl.append(emptyBox(emptyTitle, emptyText));
+      return items.length;
+    }
+    function renderActivity(res, silent) {
+      if (res.status === 'rejected') {
+        if (res.reason && res.reason.status === 401) return;
+        if (silent && everLoaded) return;
+        clear(aWrap).append(errorBox(res.reason.message, () => load(false)));
+        return;
+      }
+      const items = asList(res.value);
+      clear(aWrap);
+      if (!items.length) { aWrap.append(emptyBox('Nothing to report yet.', 'When I finish work, I will tell you about it here.')); return; }
+      aWrap.append(h('ul', { class: 'activity' }, items.slice(0, 100).map(a => h('li', null, timeEl(a.at), h('span', { class: 't' }, a.text || '')))));
+    }
+    async function renderBanner() {
+      clear(banner);
+      if (!isPhysician()) return;
+      try {
+        const s = await api('api/setup');
+        if (s && s.done === false) {
+          const steps = s.steps || [];
+          banner.append(h('div', { class: 'banner' },
+            h('div', null, h('strong', null, 'Setup is not finished. '), (steps.filter(x => x.done).length) + ' of ' + steps.length + ' done.'),
+            h('a', { class: 'btn primary', href: '#setup' }, 'Continue setup')));
+        }
+      } catch (e) { /* the banner is optional */ }
+    }
+    async function load(silent) {
+      if (loading) return;
+      loading = true;
+      if (!everLoaded) { qEmpty.replaceChildren(h('p', { class: 'loading' }, 'Loading…')); }
+      try {
+        const [q, s, a, j] = await Promise.allSettled([api('api/queue'), api('api/shadow'), api('api/activity'), api('api/jobs')]);
+        if (signedOut) return;
+        if (j.status === 'fulfilled') jobsCache = asList(j.value);
+        const a1 = renderList(q, qList, qMap, qEmpty, qErr, queueCard, 'Nothing waiting for your OK.', 'You are all caught up.', silent);
+        const a2 = renderList(s, sList, sMap, sEmpty, sErr, shadowCard, 'No guesses to check right now.', 'I will ask when I have new ones.', silent);
+        if (a1 != null) nQ = a1;
+        if (a2 != null) nS = a2;
+        counts();
+        renderActivity(a, silent);
+        everLoaded = true;
+        updated.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        if (!silent) renderBanner();
+      } finally { loading = false; }
+    }
+    views.today = { el, title: 'Today', load: () => load(false), refresh: () => load(true) };
+  }
+
+  // ---------- Jobs ----------
+  function buildJobs() {
+    const el = viewShell('jobs', 'Jobs', 'Each job climbs four steps as I learn it. The physician decides when a job moves up.');
+    const legend = h('details', { class: 'more' }, h('summary', null, 'What do the steps mean?'),
+      h('div', { class: 'detail' }, h('dl', null, STAGES.map(s => [h('dt', null, h('span', { class: 'stage-pill st-' + s }, STAGE_NAME[s])), h('dd', { style: 'margin:4px 0 10px' }, STAGE_HELP[s])]))));
+    const list = h('div');
+    el.append(legend, list);
+    let loading = false;
+
+    function ladder(stage) {
+      const idx = STAGES.indexOf(stage);
+      return h('ol', { class: 'ladder st-' + stage, 'aria-label': 'Steps' }, STAGES.map((s, k) =>
+        h('li', { class: k < idx ? 'past' : k === idx ? 'now' : '', 'aria-current': k === idx ? 'step' : null },
+          h('span', { class: 'dot', 'aria-hidden': 'true' }, k < idx ? '✓' : ''),
+          STAGE_NAME[s], k === idx ? h('span', { class: 'sr-only' }, ' (current step)') : null)));
+    }
+    function accuracy(acc) {
+      acc = acc || {};
+      const graded = Number(acc.graded) || 0, correct = Number(acc.correct) || 0;
+      if (!graded) return { text: 'Not graded yet', pct: null };
+      let pct = Math.round(100 * correct / graded);
+      return { text: correct + ' of ' + graded + ' right, ' + pct + '%', pct };
+    }
+    function jobCard(j) {
+      const stage = STAGES.includes(j.stage) ? j.stage : 'watch';
+      const idx = STAGES.indexOf(stage);
+      const next = j.next || {};
+      const gate = j.gate || {};
+      const acc = accuracy(j.accuracy);
+      const msg = msgBox();
+      const card = h('article', { class: 'card' });
+      const facts = h('div', { class: 'facts' },
+        h('div', { class: 'fact' }, h('div', { class: 'k' }, 'Accuracy'), h('div', { class: 'v' }, acc.text),
+          acc.pct != null ? h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: 'width:' + acc.pct + '%' })) : null),
+        h('div', { class: 'fact' }, h('div', { class: 'k' }, 'Seen in the last 7 days'), h('div', { class: 'v' }, plural(Number(j.observed_7d) || 0, 'time'))));
+      let nextBlock;
+      if (!next.stage) nextBlock = h('p', null, idx === 3 ? 'This job is at the top step.' : 'No next step.');
+      else if (next.ready) nextBlock = h('p', { class: 'done-note' }, 'Ready to move to ' + stageName(next.stage) + '.');
+      else {
+        const needs = Array.isArray(next.needs) ? next.needs : [];
+        nextBlock = h('div', null, h('strong', null, 'Before it can move to ' + stageName(next.stage) + ':'),
+          needs.length ? h('ul', { class: 'needs' }, needs.map(n => h('li', null, n))) : h('p', { class: 'hint' }, 'Not ready yet.'));
+      }
+      const gateEl = h('div', { class: 'gate ' + (gate.ok ? 'ok' : 'no') },
+        h('b', null, gate.ok ? '✓ Tests pass' : '⚠ Tests'),
+        gate.why ? h('span', null, gate.ok ? ' ' + gate.why : gate.why) : (gate.ok ? null : h('span', null, 'Not passing yet.')));
+      put(card,
+        h('div', { class: 'job-head' }, h('div', null, h('h2', null, j.title || jobTitle(j.job))), h('span', { class: 'stage-pill st-' + stage }, stageName(stage))),
+        j.about ? h('p', { class: 'about' }, j.about) : null,
+        ladder(stage), facts, nextBlock, gateEl);
+
+      if (isPhysician()) {
+        const confirm = h('div', { class: 'panel', hidden: true });
+        const row = h('div', { class: 'row', style: 'margin-top:16px' });
+        if (next.stage) {
+          const up = h('button', { type: 'button', class: 'btn primary', disabled: !next.ready }, 'Move to ' + stageName(next.stage));
+          up.addEventListener('click', () => ask(next.stage, 'Move "' + (j.title || j.job) + '" to ' + stageName(next.stage) + '? ' + STAGE_HELP[next.stage], 'Yes, move it up'));
+          row.append(up);
+          if (!next.ready) row.append(h('span', { class: 'hint' }, 'Not ready yet'));
+        }
+        if (idx > 0) {
+          const prev = STAGES[idx - 1];
+          const back = h('button', { type: 'button', class: 'linkbtn' }, 'Move back to ' + stageName(prev));
+          back.addEventListener('click', () => ask(prev, 'Move "' + (j.title || j.job) + '" back to ' + stageName(prev) + '? ' + STAGE_HELP[prev], 'Yes, move it back'));
+          row.append(back);
+        }
+        card.append(row, confirm, msg);
+        function ask(target, text, yesLabel) {
+          setMsg(msg, 'info', '');
+          const yes = h('button', { type: 'button', class: 'btn primary' }, yesLabel);
+          const no = h('button', { type: 'button', class: 'btn' }, 'Cancel');
+          clear(confirm).append(h('p', null, text), h('div', { class: 'row' }, yes, no));
+          confirm.hidden = false; row.hidden = true;
+          yes.focus();
+          no.addEventListener('click', () => { confirm.hidden = true; row.hidden = false; });
+          yes.addEventListener('click', async () => {
+            busy(yes, true, 'Moving…'); no.disabled = true;
+            try {
+              const updated = await api('api/jobs/' + encodeURIComponent(j.job) + '/stage', { method: 'POST', body: { stage: target } });
+              const fresh = updated && updated.job ? updated : Object.assign({}, j, { stage: target });
+              const k = jobsCache.findIndex(x => x.job === j.job);
+              if (k >= 0) jobsCache[k] = fresh;
+              const nc = jobCard(fresh);
+              card.replaceWith(nc);
+              setMsg(nc.querySelector('.msg') || msgBox(), 'ok', 'Moved to ' + stageName(fresh.stage) + '.');
+              const h2 = nc.querySelector('h2'); if (h2) { h2.setAttribute('tabindex', '-1'); h2.focus(); }
+            } catch (e) {
+              busy(yes, false); no.disabled = false;
+              if (e.status !== 401) setMsg(msg, 'err', e.message);
+            }
+          });
+        }
+      }
+      return card;
+    }
+    async function load() {
+      if (loading) return;
+      loading = true;
+      if (!list.children.length) list.append(h('p', { class: 'loading' }, 'Loading…'));
+      try {
+        const data = asList(await api('api/jobs'));
+        jobsCache = data;
+        clear(list);
+        if (!data.length) list.append(emptyBox('No jobs yet.', 'Jobs appear here once setup is done.'));
+        data.forEach(j => list.append(jobCard(j)));
+      } catch (e) {
+        if (e.status !== 401) clear(list).append(errorBox(e.message, load));
+      } finally { loading = false; }
+    }
+    views.jobs = { el, title: 'Jobs', load };
+  }
+
+  // ---------- Ask ----------
+  function buildAsk() {
+    const el = viewShell('ask', 'Ask', 'Ask me about the office’s work. Answers can take a minute or two.');
+    const log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
+    const intro = h('div', { class: 'empty' }, h('strong', null, 'What would you like to know?'), 'For example:',
+      h('div', { class: 'chips' }, ['Which referrals came in today?', 'What still needs an insurance check?', 'What did you do this morning?']
+        .map(s => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = s; input.focus(); } }, s))));
+    const input = h('textarea', { id: 'ask-input', rows: 2, placeholder: 'Type your question', maxlength: 4000 });
+    const send = h('button', { type: 'submit', class: 'btn primary' }, 'Send');
+    const form = h('form', { class: 'chat-form' },
+      h('label', { class: 'sr-only', for: 'ask-input' }, 'Your question'), input,
+      h('div', { class: 'row', style: 'margin-top:8px;justify-content:space-between' },
+        h('span', { class: 'hint' }, 'Enter to send, Shift+Enter for a new line'), send));
+    el.append(intro, log, form);
+    const convo = []; // kept in memory only
+    let pending = false;
+
+    function bubble(m) {
+      if (m.who === 'me') return h('div', { class: 'bubble me' }, m.text);
+      if (m.err) {
+        return h('div', { class: 'bubble it err', role: 'alert' }, m.text, ' ',
+          h('button', { type: 'button', class: 'linkbtn', style: 'color:inherit', onclick: () => { input.value = m.retry; m.retryUsed = true; submit(); } }, 'Try again'));
+      }
+      return h('div', { class: 'bubble it md', html: md(m.text) });
+    }
+    async function submit() {
+      const text = input.value.trim();
+      if (!text || pending) return;
+      pending = true; send.disabled = true; intro.hidden = true;
+      convo.push({ who: 'me', text }); log.append(bubble(convo[convo.length - 1]));
+      input.value = '';
+      const started = Date.now();
+      const secs = h('span');
+      const working = h('div', { class: 'bubble it working' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', null, 'Working on it… ', secs));
+      log.append(working);
+      working.scrollIntoView({ block: 'nearest' });
+      const tick = setInterval(() => {
+        const s = Math.round((Date.now() - started) / 1000);
+        secs.textContent = s < 10 ? '' : s + ' s' + (s > 30 ? ' (this can take up to two minutes)' : '');
+      }, 1000);
+      let m;
+      try {
+        const r = await api('api/chat', { method: 'POST', body: { message: text }, timeout: 180000 });
+        m = { who: 'it', text: (r && (r.answer != null ? String(r.answer) : '')) || '(No answer)' };
+      } catch (e) {
+        m = { who: 'it', err: true, text: e.status === 401 ? 'Please sign in again.' : e.message, retry: text };
+      } finally { clearInterval(tick); pending = false; send.disabled = false; }
+      if (signedOut) return;
+      convo.push(m);
+      working.replaceWith(bubble(m));
+      log.lastChild.scrollIntoView({ block: 'nearest' });
+      if (current === 'ask') input.focus();
+    }
+    form.addEventListener('submit', e => { e.preventDefault(); submit(); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+    });
+    views.ask = { el, title: 'Ask', load: () => { if (!pending) setTimeout(() => { if (window.matchMedia('(min-width: 760px)').matches) input.focus(); }, 0); } };
+  }
+
+  // ---------- Tests ----------
+  const CONFIRM_TEXT = 'I’ve read these examples and they’re how our office should work.';
+  function buildTests() {
+    const el = viewShell('tests', 'Tests', null);
+    const lead = el.querySelector('.view-head');
+    const leadP = h('p'); lead.append(leadP);
+    const list = h('div');
+    el.append(list);
+    let loading = false;
+
+    function statusEl(s) {
+      if (s === 'approved') return h('span', { class: 'status approved' }, 'Approved');
+      if (s === 'draft') return h('span', { class: 'status draft' }, 'Not approved yet');
+      return h('span', { class: 'status changed' }, s === 'changed since approval' ? 'Changed since approval' : String(s || 'Unknown'));
+    }
+    function specCard(sp, n) {
+      const msg = msgBox();
+      const passed = Number(sp.passed) || 0, failed = Number(sp.failed) || 0;
+      const errs = Array.isArray(sp.errors) ? sp.errors : [];
+      const card = h('article', { class: 'card' },
+        h('div', { class: 'job-head' }, h('div', null, h('h2', null, sp.page || 'Untitled'), sp.job ? h('div', { class: 'hint' }, 'Job: ' + jobTitle(sp.job)) : null), statusEl(sp.status)),
+        h('p', { class: 'tally' }, h('span', { class: 'pass' }, passed + ' passed'), ' · ',
+          h('span', { class: failed ? 'fail' : '' }, failed + ' failed')),
+        errs.length ? h('ul', { class: 'errs' }, errs.map(e => h('li', null, e))) : null,
+        h('details', { class: 'more', open: sp.status !== 'approved' && n < 3 },
+          h('summary', null, 'Read the examples'), h('div', { class: 'md' , html: md(sp.body || '') })));
+      if (isPhysician() && sp.status !== 'approved') {
+        const cbId = 'ok-' + n;
+        const cb = h('input', { type: 'checkbox', id: cbId });
+        const go = h('button', { type: 'button', class: 'btn primary', disabled: true }, 'Approve');
+        cb.addEventListener('change', () => { go.disabled = !cb.checked; });
+        go.addEventListener('click', async () => {
+          if (!cb.checked) return;
+          busy(go, true, 'Approving…'); cb.disabled = true;
+          try {
+            await api('api/specs/approve', { method: 'POST', body: { page: sp.page } });
+            setMsg(msg, 'ok', 'Approved.');
+            load(true);
+          } catch (e) {
+            busy(go, false); cb.disabled = false; go.disabled = !cb.checked;
+            if (e.status !== 401) setMsg(msg, 'err', e.message);
+          }
+        });
+        card.append(h('div', { class: 'panel' },
+          h('label', { class: 'checkline', for: cbId }, cb, h('span', null, CONFIRM_TEXT)), go), msg);
+      }
+      return card;
+    }
+    async function load(keep) {
+      if (loading) return;
+      loading = true;
+      leadP.textContent = isPhysician()
+        ? 'These examples are how I check my work. Read each page, then approve it if it matches how your office works.'
+        : 'These examples are how I check my work. The physician approves them. You can read them here.';
+      if (!list.children.length) list.append(h('p', { class: 'loading' }, 'Loading…'));
+      try {
+        const data = asList(await api('api/specs'));
+        const openState = keep ? Array.from(list.querySelectorAll('details.more')).map(d => d.open) : null;
+        clear(list);
+        if (!data.length) list.append(emptyBox('No test pages yet.', 'They appear here when I write examples for a job.'));
+        data.forEach((sp, n) => list.append(specCard(sp, n)));
+        if (openState) list.querySelectorAll('details.more').forEach((d, k) => { if (k < openState.length) d.open = openState[k]; });
+      } catch (e) {
+        if (e.status !== 401) clear(list).append(errorBox(e.message, () => load(false)));
+      } finally { loading = false; }
+    }
+    views.tests = { el, title: 'Tests', load: () => load(false) };
+  }
+
+  // ---------- Setup ----------
+  function buildSetup() {
+    const el = viewShell('setup', 'Setup', 'Connect practiceOS to your office. Work through each step; you can come back any time.');
+    const progress = h('div', { class: 'progress' });
+    const list = h('div');
+    el.append(progress, list);
+    let loading = false;
+    let openIds = null;
+
+    function render(data, focusId, note) {
+      const steps = Array.isArray(data && data.steps) ? data.steps : [];
+      const done = steps.filter(s => s.done).length;
+      const pct = steps.length ? Math.round(100 * done / steps.length) : 0;
+      put(clear(progress),
+        h('div', { class: 'label' }, done + ' of ' + steps.length + ' done'),
+        h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done, 'aria-label': 'Setup progress' },
+          h('span', { style: 'width:' + pct + '%' })),
+        data && data.done ? h('p', { class: 'msg ok' }, 'Setup is complete. ', h('a', { href: '#today' }, 'Go to Today')) : null);
+      if (!openIds) {
+        const first = steps.find(s => !s.done);
+        openIds = new Set(first ? [String(first.id)] : []);
+      }
+      if (focusId != null) openIds.add(String(focusId));
+      clear(list);
+      if (!steps.length) list.append(emptyBox('No setup steps.', null));
+      steps.forEach((s, n) => list.append(stepEl(s, n, String(s.id) === String(focusId) ? note : null)));
+    }
+    function stepEl(s, n, note) {
+      const sid = String(s.id);
+      const msg = msgBox();
+      if (note) setMsg(msg, note[0], note[1]);
+      const d = h('details', { class: 'step', open: openIds.has(sid) },
+        h('summary', null,
+          h('span', { class: 'tick' + (s.done ? ' on' : ''), 'aria-hidden': 'true' }, '✓'),
+          h('span', { class: 'ttl' }, (n + 1) + '. ' + (s.title || sid)),
+          h('span', { class: 'step-state' + (s.done ? ' on' : '') }, s.done ? 'Done' : 'To do'),
+          h('span', { class: 'chev', 'aria-hidden': 'true' }, '▸')));
+      d.addEventListener('toggle', () => { if (d.open) openIds.add(sid); else openIds.delete(sid); });
+      const body = h('div', { class: 'body' });
+      if (s.help) body.append(h('div', { class: 'md', style: 'margin-bottom:14px', html: md(s.help) }));
+      const fields = Array.isArray(s.fields) ? s.fields : [];
+      if (fields.length) {
+        const inputs = [];
+        const form = h('form', { autocomplete: 'off' });
+        fields.forEach((f, k) => {
+          const id = 'f-' + n + '-' + k;
+          const inp = h('input', {
+            id, name: f.name, type: f.secret ? 'password' : 'text',
+            autocomplete: f.secret ? 'new-password' : 'off', spellcheck: 'false',
+            placeholder: f.secret && (s.done || f.value) ? 'Saved. Leave blank to keep it.' : null
+          });
+          if (!f.secret && f.value != null) inp.value = String(f.value); // secrets are never prefilled
+          inputs.push([f, inp]);
+          form.append(h('div', { class: 'field' }, h('label', { class: 'f', for: id }, f.label || f.name), inp));
+        });
+        const save = h('button', { type: 'submit', class: 'btn primary' }, 'Save');
+        form.append(save);
+        form.addEventListener('submit', async e => {
+          e.preventDefault();
+          const values = {};
+          inputs.forEach(([f, inp]) => {
+            if (f.secret && inp.value === '') return; // blank secret = keep the saved one
+            values[f.name] = inp.value;
+          });
+          busy(save, true, 'Saving…'); setMsg(msg, 'info', '');
+          try {
+            const r = await api('api/setup', { method: 'POST', body: { id: s.id, values } });
+            render(r, sid, ['ok', 'Saved.']);
+            const again = list.querySelectorAll('details.step')[n];
+            if (again) { const sm = again.querySelector('summary'); if (sm) sm.focus(); }
+          } catch (err) {
+            busy(save, false);
+            if (err.status !== 401) setMsg(msg, 'err', err.message);
+          }
+        });
+        body.append(form);
+      }
+      if (s.upload) {
+        const fid = 'u-' + n;
+        const file = h('input', { type: 'file', id: fid, accept: '.csv,text/csv' });
+        const up = h('button', { type: 'button', class: 'btn' + (fields.length ? '' : ' primary') }, 'Upload file');
+        up.addEventListener('click', async () => {
+          const f = file.files && file.files[0];
+          if (!f) { setMsg(msg, 'err', 'Choose a CSV file first.'); file.focus(); return; }
+          if (f.size > 25 * 1024 * 1024) { setMsg(msg, 'err', 'That file is too big (over 25 MB).'); return; }
+          busy(up, true, 'Uploading…'); setMsg(msg, 'info', '');
+          try {
+            const text = await f.text();
+            const r = await api('api/setup/upload?id=' + encodeURIComponent(s.id), { method: 'POST', raw: text, contentType: 'text/csv', timeout: 120000 });
+            render(r, sid, ['ok', 'Uploaded ' + f.name + '.']);
+          } catch (err) {
+            busy(up, false);
+            if (err.status !== 401) setMsg(msg, 'err', err.message || 'Could not read that file.');
+          }
+        });
+        body.append(h('div', { class: fields.length ? 'panel' : '' },
+          h('label', { class: 'f', for: fid }, 'Upload a CSV file'), file,
+          h('div', { class: 'row', style: 'margin-top:10px' }, up)));
+      }
+      if (!fields.length && !s.upload && !s.help) body.append(h('p', { class: 'hint' }, s.done ? 'Done.' : 'Nothing to fill in here.'));
+      body.append(msg);
+      d.append(body);
+      return d;
+    }
+    async function load() {
+      if (loading) return;
+      loading = true;
+      if (!list.children.length) list.append(h('p', { class: 'loading' }, 'Loading…'));
+      try {
+        render(await api('api/setup'));
+      } catch (e) {
+        if (e.status !== 401) clear(list).append(errorBox(e.message, load));
+      } finally { loading = false; }
+    }
+    views.setup = { el, title: 'Setup', load };
+  }
+
+  // ---------- start ----------
+  async function start() {
+    readToken();
+    if (!token) { showLogin(false); return; }
+    try {
+      me = await api('api/me');
+    } catch (e) {
+      if (e.status === 401) return;
+      clear(main).append(errorBox(e.message, () => { clear(main).append(h('p', { class: 'loading' }, 'Loading…')); start(); }));
+      return;
+    }
+    if (!me || typeof me !== 'object') me = {};
+    clear(main);
+    document.getElementById('practice').textContent = me.practice ? (typeof me.practice === 'string' ? me.practice : (me.practice.name || '')) : '';
+    document.getElementById('who').textContent = me.name || '';
+    document.getElementById('top').hidden = false;
+    document.body.classList.add('has-nav');
+    buildNav();
+    buildToday(); buildJobs(); buildAsk(); buildTests();
+    if (isPhysician()) buildSetup();
+    let target = (location.hash || '').replace(/^#\/?/, '');
+    if (!target && isPhysician()) {
+      try {
+        const s = await api('api/setup');
+        if (s && s.done === false) target = 'setup';
+      } catch (e) { if (e.status === 401) return; }
+    }
+    if (target && target !== (location.hash || '').replace(/^#\/?/, '')) history.replaceState(history.state, '', '#' + target);
+    window.addEventListener('hashchange', route);
+    route();
+    setInterval(() => {
+      if (!signedOut && current === 'today' && document.visibilityState === 'visible') views.today.refresh();
+    }, POLL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!signedOut && current === 'today' && document.visibilityState === 'visible') views.today.refresh();
+    });
+  }
+  document.getElementById('signout').addEventListener('click', () => showLogin(true));
+  start();
+})();
+</script>
+</body>
+</html>

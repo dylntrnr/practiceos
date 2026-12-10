@@ -28,6 +28,8 @@ treats patients.
   Jobs (the ladder and accuracy of each job), Ask (chat with it), Tests (the physician approves the acceptance
   tests). There is also a Setup checklist.
 
+![Today: approve drafts and grade predictions](docs/screenshots/today.png)
+
 Under the hood it is a small harness in the style of [mote](https://github.com/slavingia/mote):
 
 - **Small.** About 3,400 lines of Python, standard library only and zero dependencies, plus a single-file web app

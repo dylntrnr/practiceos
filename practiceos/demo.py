@@ -42,7 +42,7 @@ def seed():
         meta, body, _ = specs.read(page)
         if meta.get("status") != "approved":
             specs.approve_page(page, "demo (synthetic)")
-    for job, st in (("referral-intake", "draft"), ("eligibility", "do"), ("billing-mind", "shadow"),
+    for job, st in (("referral-intake", "draft"), ("eligibility", "draft"), ("billing-mind", "shadow"),
                     ("patient-outreach", "do")):
         if job in ladder.jobs():
             ladder.set_stage(job, st, "demo")
