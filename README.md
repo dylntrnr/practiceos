@@ -32,7 +32,7 @@ treats patients.
 
 Under the hood it is a small harness in the style of [mote](https://github.com/slavingia/mote):
 
-- **Small.** About 3,400 lines of Python, standard library only and zero dependencies, plus a single-file web app
+- **Small.** About 3,600 lines of Python, standard library only and zero dependencies, plus a single-file web app
   and a plain-JS browser extension.
 - **Cheap to ask.** The fixed prompt is about 1,500 tokens. Skills are found with `grep`, never listed in the
   prompt, so the cost is the same with 5 skills or 500.
