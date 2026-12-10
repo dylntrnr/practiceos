@@ -1,0 +1,20 @@
+[project]
+name = "practiceos"
+version = "0.1.0"
+description = "A tiny, token-frugal agent that runs the office of an independent medical practice"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+
+[project.scripts]
+pos = "practiceos.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["practiceos"]
+
+[tool.setuptools.package-data]
+practiceos = ["*.md", "seed/**/*", "seed/**/.*"]

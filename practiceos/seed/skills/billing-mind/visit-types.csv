@@ -1,0 +1,8 @@
+visit,cpts,notes
+new patient medical eye exam,92004;92015,Refraction is self-pay under medical plans
+established eye exam,92014;92015,Refraction is self-pay under medical plans
+glaucoma follow-up,92012;92083;92133,
+diabetic eye exam,92014;92250,
+retina follow-up,92012;92134,
+new patient office visit,99203,
+follow-up office visit,99213,

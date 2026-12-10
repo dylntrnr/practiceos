@@ -1,0 +1,7 @@
+{
+  "phone": "(555) 010-0100",
+  "scheduling_link": "https://example.com/schedule",
+  "portal_link": "https://example.com/portal",
+  "quiet_hours_start": 20,
+  "quiet_hours_end": 8
+}

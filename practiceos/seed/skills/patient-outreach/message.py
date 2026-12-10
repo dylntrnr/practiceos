@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Texts and calls to patients, through Twilio (under a BAA), or to records/outbox.jsonl in demo mode.
+
+  message.py send <patient> <template> [k=v ...]   a text from templates.md, filled from the chart and settings
+  message.py sms <patient> "<text>"                a text written for this case
+  message.py call <patient> "<what to say>"        a voice call that reads the text aloud
+  message.py replies                               new texts from patients since the last look; STOP opts out
+  message.py followups [--hours 24]                referrals texted that long ago with no reply: call them
+
+It refuses: a patient who opted out, a chart with no mobile number, and any time outside quiet hours.
+"""
+import base64
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+from practiceos import kit
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+EMR = os.path.join(kit.HOME, "skills", "emr", "emr.py")
+
+
+def settings():
+    with open(os.path.join(HERE, "settings.json")) as f:
+        return json.load(f)
+
+
+def patient(pid):
+    p = subprocess.run([sys.executable, EMR, "get", pid], capture_output=True, text=True)
+    if p.returncode:
+        raise SystemExit(p.stderr.strip())
+    return json.loads(p.stdout)
+
+
+def e164(phone):
+    digits = re.sub(r"\D", "", phone or "")
+    return "+1" + digits if len(digits) == 10 else ("+" + digits if digits else None)
+
+
+def templates():
+    text, out, name = open(os.path.join(HERE, "templates.md")).read(), {}, None
+    for line in text.splitlines():
+        m = re.match(r"## (\S+)", line)
+        if m:
+            name = m.group(1)
+            out[name] = ""
+        elif name and line.strip() and not line.startswith("<!--"):
+            out[name] += (" " if out[name] else "") + line.strip()
+    return out
+
+
+def guard(pid, pt):
+    s = settings()
+    if pid in kit.load("optout.json", []):
+        raise SystemExit(f"{pid} opted out of texts and calls. Reach them another way, or not at all.")
+    if not e164(pt.get("phone")):
+        raise SystemExit(f"{pid} has no phone on the chart")
+    start, end = s.get("quiet_hours_end", 8), s.get("quiet_hours_start", 20)
+    if not os.environ.get("POS_IGNORE_QUIET") and not start <= datetime.datetime.now().hour < end:
+        raise SystemExit(f"quiet hours: texts and calls go out {start}:00-{end}:00 only. Try again then.")
+
+
+def twilio(path, form=None, method="POST"):
+    sid, token, _ = kit.need("TWILIO_SID", "TWILIO_TOKEN", "TWILIO_FROM")
+    auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
+    url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/{path}"
+    return kit.http(method, url, headers={"authorization": f"Basic {auth}"}, form=form)
+
+
+def deliver(pid, kind, body):
+    pt = patient(pid)
+    guard(pid, pt)
+    to = e164(pt["phone"])
+    if kit.demo():
+        ref = f"demo-{datetime.datetime.now():%H%M%S}"
+    elif kind == "sms":
+        ref = twilio("Messages.json", {"To": to, "From": os.environ["TWILIO_FROM"], "Body": body})["sid"]
+    else:
+        say = body.replace("&", "and").replace("<", "").replace(">", "")
+        twiml = f"<Response><Pause length=\"1\"/><Say>{say}</Say><Pause length=\"1\"/><Say>{say}</Say></Response>"
+        ref = twilio("Calls.json", {"To": to, "From": os.environ["TWILIO_FROM"], "Twiml": twiml})["sid"]
+    with open(kit.records("outbox.jsonl"), "a") as f:
+        f.write(json.dumps({"at": datetime.datetime.now().isoformat(timespec="minutes"), "patient": pid,
+                            "kind": kind, "to": to, "body": body, "ref": ref}) + "\n")
+    kit.audit(f"outreach.{kind}", pid, ref=ref, chars=len(body))
+    refs = kit.load("referrals.json", [])
+    for r in refs:
+        if r["patient"] == pid and r["status"] in ("new", "contacted"):
+            r["status"] = "contacted" if kind == "sms" else "called"
+            r["contacted"] = datetime.datetime.now().isoformat(timespec="minutes")
+    kit.save("referrals.json", refs)
+    print(f"{kind} to {pid} ({to[:-4]}****): {ref}")
+
+
+def send(pid, name, pairs):
+    t = templates()
+    if name not in t:
+        raise SystemExit(f"no template {name!r}; there are: {', '.join(t)}")
+    pt, s = patient(pid), settings()
+    fill = {"first": pt["first"], "practice": kit.cfg().get("practice", ""), **s, **dict(p.split("=", 1) for p in pairs)}
+    try:
+        body = t[name].format(**fill)
+    except KeyError as e:
+        raise SystemExit(f"template {name} needs {e.args[0]}=...")
+    deliver(pid, "sms", body)
+
+
+def replies():
+    seen = kit.load("sms-seen.json", {"last": None, "ids": []})
+    if kit.demo():
+        path = kit.records("demo-replies.jsonl")
+        msgs = [json.loads(x) for x in open(path)] if os.path.exists(path) else []
+    else:
+        since = seen["last"] or datetime.date.today().isoformat()
+        got = twilio(f"Messages.json?To={os.environ.get('TWILIO_FROM', '')}&DateSent%3E={since}&PageSize=200",
+                     method="GET")
+        msgs = [{"id": m["sid"], "from": m["from"], "body": m["body"], "at": m["date_sent"]} for m in got["messages"]]
+    phones = {}
+    for line in open(kit.records("outbox.jsonl")) if os.path.exists(kit.records("outbox.jsonl")) else []:
+        o = json.loads(line)
+        phones[o["to"]] = o["patient"]
+    optout, new = kit.load("optout.json", []), []
+    for m in msgs:
+        if m["id"] in seen["ids"]:
+            continue
+        seen["ids"].append(m["id"])
+        pid = phones.get(e164(m["from"]))
+        if m["body"].strip().upper() in ("STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT") and pid:
+            optout.append(pid)
+        new.append({"patient": pid or "unknown number", "text": m["body"], "at": m.get("at")})
+        if pid:
+            kit.audit("outreach.reply", pid)
+    seen["last"] = datetime.date.today().isoformat()
+    seen["ids"] = seen["ids"][-2000:]
+    kit.save("sms-seen.json", seen)
+    kit.save("optout.json", sorted(set(optout)))
+    for n in new:
+        print(json.dumps(n))
+
+
+def followups(hours):
+    now = datetime.datetime.now()
+    for r in kit.load("referrals.json", []):
+        if r["status"] == "contacted" and r.get("contacted"):
+            if now - datetime.datetime.fromisoformat(r["contacted"]) >= datetime.timedelta(hours=hours):
+                print(json.dumps({"patient": r["patient"], "texted": r["contacted"], "urgency": r["urgency"]}))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(__doc__)
+    if a[0] == "send":
+        send(a[1], a[2], a[3:])
+    elif a[0] in ("sms", "call"):
+        deliver(a[1], a[0], a[2])
+    elif a[0] == "replies":
+        replies()
+    elif a[0] == "followups":
+        followups(float(a[a.index("--hours") + 1]) if "--hours" in a else 24)
+    else:
+        sys.exit(__doc__)

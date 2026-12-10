@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""The EMR, as one command. FHIR R4 when FHIR_BASE is set (with FHIR_TOKEN), else the local demo store.
+
+  emr.py find --last Rivera [--first Ana] [--dob 1961-04-02]   patients that match
+  emr.py get <id>                                               one patient, with coverage
+  emr.py create '<json>'                                        a new chart; prints its id
+  emr.py attach <id> <file> --title "Referral from Dr. X"       a document on the chart
+  emr.py note <id> "<text>"                                     a note on the chart
+  emr.py appointments [--date tomorrow|YYYY-MM-DD]              the schedule of a day
+
+A patient is {"id","first","last","dob","sex","phone","email","address",
+              "coverage": {"payer","payer_id","member_id","group"}, "referring"}.
+"""
+import argparse
+import base64
+import json
+import mimetypes
+import os
+import sys
+
+from practiceos import kit
+
+
+# ---------- the demo store: records/emr.json ----------
+
+def db():
+    return kit.load("emr.json", {"patients": {}, "appointments": [], "documents": [], "notes": [], "next": 1001})
+
+
+def local(cmd, a):
+    d = db()
+    if cmd == "find":
+        hits = [p for p in d["patients"].values()
+                if p["last"].lower() == a.last.lower()
+                and (not a.first or p["first"].lower().startswith(a.first.lower()))
+                and (not a.dob or p["dob"] == a.dob)]
+        return hits
+    if cmd == "get":
+        return d["patients"].get(a.id) or sys.exit(f"no patient {a.id}")
+    if cmd == "create":
+        p = json.loads(a.json)
+        p["id"] = f"P{d['next']}"
+        d["next"] += 1
+        d["patients"][p["id"]] = p
+        kit.save("emr.json", d)
+        return {"id": p["id"]}
+    if cmd == "attach":
+        dest = kit.records("documents", a.id, os.path.basename(a.file))
+        with open(a.file, "rb") as src, open(dest, "wb") as out:
+            out.write(src.read())
+        d["documents"].append({"patient": a.id, "title": a.title, "file": os.path.relpath(dest, kit.HOME)})
+        kit.save("emr.json", d)
+        return {"attached": os.path.relpath(dest, kit.HOME)}
+    if cmd == "note":
+        d["notes"].append({"patient": a.id, "text": a.text})
+        kit.save("emr.json", d)
+        return {"noted": a.id}
+    if cmd == "appointments":
+        day = kit.day(a.date)
+        rows = [dict(x, patient_name=f"{d['patients'][x['patient']]['first']} {d['patients'][x['patient']]['last']}")
+                for x in d["appointments"] if x["date"] == day]
+        return sorted(rows, key=lambda x: x["time"])
+
+
+# ---------- FHIR R4 ----------
+
+def fhir(method, path, body=None):
+    base, token = kit.need("FHIR_BASE", "FHIR_TOKEN")
+    return kit.http(method, base.rstrip("/") + "/" + path, body,
+                    {"authorization": f"Bearer {token}", "accept": "application/fhir+json"})
+
+
+def from_fhir(r, coverage=None):
+    name = (r.get("name") or [{}])[0]
+    tel = {t.get("system"): t.get("value") for t in r.get("telecom", [])}
+    p = {"id": r["id"], "first": " ".join(name.get("given", [])), "last": name.get("family", ""),
+         "dob": r.get("birthDate"), "sex": r.get("gender"), "phone": tel.get("phone"), "email": tel.get("email")}
+    if coverage:
+        c = coverage.get("resource", coverage)
+        payor = (c.get("payor") or [{}])[0]
+        p["coverage"] = {"payer": payor.get("display"), "payer_id": (payor.get("identifier") or {}).get("value"),
+                         "member_id": c.get("subscriberId"),
+                         "group": next((x.get("value") for x in c.get("class", []) if x.get("type", {}).get(
+                             "coding", [{}])[0].get("code") == "group"), None)}
+    return p
+
+
+def to_fhir(p):
+    return {"resourceType": "Patient", "name": [{"family": p["last"], "given": p["first"].split()}],
+            "birthDate": p.get("dob"), "gender": p.get("sex"),
+            "telecom": [t for t in ({"system": "phone", "value": p.get("phone")},
+                                    {"system": "email", "value": p.get("email")}) if t["value"]]}
+
+
+def remote(cmd, a):
+    if cmd == "find":
+        q = f"Patient?family={a.last}" + (f"&given={a.first}" if a.first else "") + (f"&birthdate={a.dob}" if a.dob else "")
+        return [from_fhir(e["resource"]) for e in fhir("GET", q).get("entry", [])]
+    if cmd == "get":
+        cov = fhir("GET", f"Coverage?beneficiary=Patient/{a.id}&status=active").get("entry", [])
+        return from_fhir(fhir("GET", f"Patient/{a.id}"), cov[0] if cov else None)
+    if cmd == "create":
+        return {"id": fhir("POST", "Patient", to_fhir(json.loads(a.json)))["id"]}
+    if cmd == "attach":
+        with open(a.file, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        doc = {"resourceType": "DocumentReference", "status": "current", "subject": {"reference": f"Patient/{a.id}"},
+               "description": a.title, "content": [{"attachment": {
+                   "contentType": mimetypes.guess_type(a.file)[0] or "application/pdf", "data": data, "title": a.title}}]}
+        return {"attached": fhir("POST", "DocumentReference", doc)["id"]}
+    if cmd == "note":
+        doc = {"resourceType": "DocumentReference", "status": "current", "subject": {"reference": f"Patient/{a.id}"},
+               "description": "practiceOS note", "content": [{"attachment": {
+                   "contentType": "text/plain", "data": base64.b64encode(a.text.encode()).decode()}}]}
+        return {"noted": fhir("POST", "DocumentReference", doc)["id"]}
+    if cmd == "appointments":
+        day = kit.day(a.date)
+        b = fhir("GET", f"Appointment?date={day}&_include=Appointment:patient&_count=200")
+        pts = {e["resource"]["id"]: from_fhir(e["resource"]) for e in b.get("entry", [])
+               if e["resource"]["resourceType"] == "Patient"}
+        rows = []
+        for e in b.get("entry", []):
+            r = e["resource"]
+            if r["resourceType"] != "Appointment":
+                continue
+            ref = next((x["actor"]["reference"].split("/")[-1] for x in r.get("participant", [])
+                        if x.get("actor", {}).get("reference", "").startswith("Patient/")), None)
+            pt = pts.get(ref, {})
+            rows.append({"patient": ref, "patient_name": f"{pt.get('first', '')} {pt.get('last', '')}".strip(),
+                         "date": day, "time": (r.get("start") or "")[11:16],
+                         "visit": (r.get("appointmentType") or {}).get("text") or r.get("description", "")})
+        return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("find"); f.add_argument("--last", required=True); f.add_argument("--first"); f.add_argument("--dob")
+    sub.add_parser("get").add_argument("id")
+    sub.add_parser("create").add_argument("json")
+    t = sub.add_parser("attach"); t.add_argument("id"); t.add_argument("file"); t.add_argument("--title", default="Document")
+    n = sub.add_parser("note"); n.add_argument("id"); n.add_argument("text")
+    sub.add_parser("appointments").add_argument("--date", default="tomorrow")
+    a = ap.parse_args()
+    use_fhir = os.environ.get("FHIR_BASE") and not kit.demo()
+    result = (remote if use_fhir else local)(a.cmd, a)
+    who = getattr(a, "id", None) or (result.get("id") if isinstance(result, dict) else None)
+    kit.audit(f"emr.{a.cmd}", who, count=len(result) if isinstance(result, list) else None)
+    kit.out(result)
+
+
+if __name__ == "__main__":
+    main()

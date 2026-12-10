@@ -1,0 +1,205 @@
+"""pos: the command line.
+
+    pos init                  make the home (~/.practiceos, or $POS_HOME)
+    pos demo                  a synthetic practice: patients, tomorrow's schedule, a referral fax
+    pos                       chat
+    pos "do this"             one prompt, then exit (piped stdin is appended)
+    pos -c                    continue the last session
+    pos --json                JSON lines on stdin and stdout, for an app
+    pos serve [port]          the OpenAI chat completions API
+    pos calendar [run]        the events, or run the due ones (call from cron each minute)
+    pos recall <words>        search memory, skills and problems
+    pos git                   put the home under git: every turn that changes it is one commit
+    pos mcp [server [tool [json]]]
+    pos secret <folder> <NAME>   store a secret in <folder>/.env without the model seeing it
+    pos audit [n]             the last n entries of the PHI audit log
+    pos home                  the path of the home
+
+Flags: --session <id>, --user <id>, -m <model>, --tools bash,read
+"""
+import getpass
+import glob
+import json
+import os
+import subprocess
+import sys
+
+from . import calendar, home, mcp, provider, recall
+
+
+def need_home():
+    cfg = home.load_cfg()
+    if not cfg:
+        raise SystemExit(f"no home at {home.HOME}: run `pos init` (or `pos demo` to try it with synthetic patients)")
+    return cfg
+
+
+def take(args, flag, has_value=True):
+    if flag not in args:
+        return None
+    i = args.index(flag)
+    val = args[i + 1] if has_value else True
+    del args[i:i + 2 if has_value else i + 1]
+    return val
+
+
+def make_agent(cfg, session=None, user=None, on_event=None, tool_names=None):
+    from .agent import Agent
+    if user:
+        os.environ["POS_USER"] = user
+    return Agent(cfg, session=session, user=user, on_event=on_event, tool_names=tool_names)
+
+
+def printer(e):
+    if e["type"] == "tool":
+        print(f"\033[2m· {e['name']}: {e['summary']}\033[0m", file=sys.stderr)
+
+
+def last_session():
+    files = sorted(glob.glob(os.path.join(home.SESSIONS, "*.jsonl")), key=os.path.getmtime)
+    return os.path.basename(files[-1])[:-6] if files else None
+
+
+def chat(agent):
+    print(f"practiceOS · {agent.cfg.get('practice') or 'practice'} · session {agent.sid} · /new /cost /exit")
+    while True:
+        try:
+            line = input("\n› ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if line in ("/exit", "/quit"):
+            return
+        if line == "/new":
+            agent = make_agent(agent.cfg, user=agent.user, on_event=printer)
+            print(f"new session {agent.sid}")
+            continue
+        if line == "/cost":
+            print(json.dumps(agent.usage))
+            continue
+        if line:
+            print("\n" + agent.turn(line))
+
+
+def json_mode(cfg, session, user, tool_names):
+    agents = {}
+    emit = lambda e: print(json.dumps(e), flush=True)  # noqa: E731
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            req = json.loads(line)
+        except ValueError:
+            emit({"type": "error", "text": "not JSON"})
+            continue
+        who = req.get("user", user)
+        if who not in agents:
+            agents[who] = make_agent(cfg, session=req.get("session", session), user=who, on_event=emit,
+                                     tool_names=tool_names)
+        try:
+            agents[who].turn(req["prompt"])
+        except Exception as e:
+            emit({"type": "error", "text": f"{type(e).__name__}: {e}"})
+
+
+def secret(folder, name):
+    folder = folder.rstrip("/")
+    f = (home.path("connectors", f"{os.path.basename(folder)}.env") if folder.startswith("connectors/")
+         else home.path(folder, ".env"))
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    value = getpass.getpass(f"{name} (not shown): ")
+    lines = [ln for ln in (open(f).read().splitlines() if os.path.exists(f) else []) if not ln.startswith(name + "=")]
+    with open(f, "w") as fh:
+        fh.write("\n".join(lines + [f"{name}={value}"]) + "\n")
+    os.chmod(f, 0o600)
+    print(f"stored {name} in {os.path.relpath(f, home.HOME)}")
+
+
+def list_secrets():
+    for f in sorted(glob.glob(home.path("skills", "*", ".env")) + glob.glob(home.path("connectors", "*.env"))):
+        names = [ln.split("=", 1)[0] for ln in open(f) if "=" in ln and not ln.startswith("#")]
+        print(f"{os.path.relpath(f, home.HOME)}: {', '.join(names)}")
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in ("-h", "--help", "help"):
+        return print(__doc__)
+    session, user = take(args, "--session"), take(args, "--user")
+    model, tools_flag = take(args, "-m"), take(args, "--tools")
+    cont, as_json = take(args, "-c", False), take(args, "--json", False)
+    tool_names = tools_flag.split(",") if tools_flag else None
+    cmd = args[0] if args else None
+
+    if cmd == "init":
+        practice = input("Practice name: ").strip()
+        owner = input("Physician / owner: ").strip()
+        npi = input("Group or individual NPI (optional): ").strip()
+        home.init(practice, owner, npi)
+        return print(f"home made at {home.HOME}.\nNext: edit SOUL.md and skills/billing-mind/*.csv, sign a BAA with "
+                     "your model provider and set \"baa\": true in config.json, then `pos git`.")
+    if cmd == "demo":
+        from . import demo
+        return print(demo.seed())
+    if cmd == "home":
+        return print(home.HOME)
+    if cmd == "recall":
+        return print(recall.search(args[1:]))
+
+    cfg = need_home()
+    if model:
+        cfg["model"] = model
+    if cmd == "serve":
+        from .serve import serve
+        host = take(args, "--host") or "127.0.0.1"
+        return serve(int(args[1]) if len(args) > 1 else 8740, host)
+    if cmd == "calendar":
+        if args[1:2] == ["run"]:
+            out = calendar.run_due(lambda: make_agent(cfg, user="calendar"))
+            return print(out) if out else None
+        return print(calendar.show())
+    if cmd == "git":
+        if not os.path.isdir(home.path(".git")):
+            subprocess.run(["git", "-C", home.HOME, "init", "-q"], check=True)
+        from .agent import commit
+        commit("init")
+        return print(f"{home.HOME} is a git repo; records/ and inbox/ are ignored. `git -C {home.HOME} log --stat`")
+    if cmd == "mcp":
+        try:
+            if len(args) == 1:
+                return print("\n".join(home.servers()) or "no servers in mcp.json")
+            if len(args) == 2:
+                return print(mcp.tools(args[1]))
+            if len(args) == 3:
+                return print(mcp.schema(args[1], args[2]))
+            return print(mcp.call(args[1], args[2], json.loads(args[3])))
+        finally:
+            mcp.close_all()
+    if cmd == "secret":
+        return secret(args[1], args[2]) if len(args) == 3 else list_secrets()
+    if cmd == "audit":
+        n = int(args[1]) if len(args) > 1 else 20
+        f = os.path.join(home.RECORDS, "audit.jsonl")
+        return print("".join(open(f).readlines()[-n:]).rstrip() if os.path.exists(f) else "no audit entries yet")
+
+    if cont:
+        session = last_session()
+    try:
+        if as_json:
+            return json_mode(cfg, session, user, tool_names)
+        agent = make_agent(cfg, session=session, user=user, on_event=printer, tool_names=tool_names)
+        if args:
+            prompt = " ".join(args)
+            if not sys.stdin.isatty():
+                prompt += "\n\n" + sys.stdin.read()
+            print(agent.turn(prompt))
+        else:
+            chat(agent)
+    except provider.ModelError as e:
+        raise SystemExit(f"model error: {e}")
+    finally:
+        mcp.close_all()
+
+
+if __name__ == "__main__":
+    main()

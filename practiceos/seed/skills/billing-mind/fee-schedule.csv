@@ -1,0 +1,12 @@
+cpt,description,charge,self_pay,copay_applies,noncovered,Medicare,Blue Cross Blue Shield of Texas,Aetna
+99203,"New patient office visit, low MDM",220,150,y,n,112,140,150
+99213,"Established office visit, low MDM",160,110,y,n,90,105,110
+99214,"Established office visit, moderate MDM",230,150,y,n,128,150,160
+92004,"Comprehensive eye exam, new patient",280,180,y,n,150,175,185
+92014,"Comprehensive eye exam, established",210,140,y,n,125,145,150
+92012,"Intermediate eye exam, established",150,100,y,n,90,105,110
+92015,Refraction,60,45,n,y,,,
+92134,"OCT, retina",95,70,n,n,40,58,62
+92133,"OCT, optic nerve",95,70,n,n,38,56,60
+92083,"Visual field, extended",120,80,n,n,58,70,74
+92250,Fundus photography,110,75,n,n,45,60,64
