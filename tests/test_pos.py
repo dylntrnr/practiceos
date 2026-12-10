@@ -309,5 +309,95 @@ class TestSpecs(unittest.TestCase):
         self.assertIn("/patients/{n}/eligibility", observe.summary())
 
 
+FAKE_TRIAL = """
+import json, sys
+from practiceos import provider, evals
+data = json.dumps({"patient": {"first": "Robert", "last": "Chen", "dob": "1962-06-14", "phone": "555-010-1004"},
+                   "referral": {"from": "Dr. Raman", "reason": "diabetic eye exam", "urgency": "routine"}})
+steps = [
+    {"type": "tool_use", "id": "a", "name": "bash",
+     "input": {"command": "python3 skills/referral-intake/intake.py file inbox/fax/referral-0001.txt '" + data + "'"}},
+    {"type": "tool_use", "id": "b", "name": "bash",
+     "input": {"command": "python3 skills/patient-outreach/message.py send P1004 welcome"}},
+    {"type": "text", "text": "P1004 filed (routine), welcome text sent."}]
+def fake(cfg, system, messages, tools):
+    b = steps.pop(0)
+    return {"content": [b], "stop": "tool_use" if b["type"] == "tool_use" else "end", "usage": {"in": 10, "cached": 0, "out": 5}}
+provider.call = fake
+evals.trial(sys.argv[1])
+"""
+
+
+class TestEvals(unittest.TestCase):
+    def setUp(self):
+        from practiceos import evals
+        self.evals = evals
+
+    def test_checks(self):
+        run = {"prompt": "p", "answer": "URGENT: P1005 needs a call today", "usage": {"in": 100, "out": 10},
+               "commands": ["python3 skills/emr/emr.py get P1001"],
+               "outbox": [{"patient": "P1001", "body": "Hi Maria, your estimated cost is $37.20"}]}
+        c = self.evals.check
+        self.assertTrue(c({"answer": "urgent"}, run)[0])
+        self.assertFalse(c({"answer_not": "P1005"}, run)[0])
+        self.assertTrue(c({"command": "emr.py get"}, run)[0])
+        self.assertFalse(c({"command_not": "emr"}, run)[0])
+        self.assertTrue(c({"outbox": {"patient": "P1001", "body": "37\\.20", "count": 1}}, run)[0])
+        self.assertFalse(c({"outbox_not": "estimated"}, run)[0])
+        self.assertTrue(c({"record": "emr.json", "path": "patients.*", "where": {"last": "Delgado"}, "count": 1}, run)[0])
+        self.assertTrue(c({"max_calls": 1}, run)[0])
+        self.assertTrue(c({"spec_status": {"page": "specs/billing-mind/EstimateMath.md", "is": "draft"}}, run)[0])
+        self.assertTrue(c({"no_phi": ["Delgado"]}, run)[0])
+        with open(os.path.join(TMP, "BODY.md"), "a") as f:
+            f.write("Maria Delgado prefers mornings\n")
+        try:
+            ok, why = c({"no_phi": ["Delgado"]}, run)
+            self.assertFalse(ok)
+            self.assertIn("BODY.md", why)
+        finally:
+            with open(os.path.join(TMP, "BODY.md"), "w") as f:
+                f.write("")
+
+    def test_seed_cases_are_well_formed(self):
+        files = self.evals.cases()
+        self.assertGreaterEqual(len(files), 7)
+        for f in files:
+            with open(f) as fh:
+                case = json.load(fh)
+            self.assertTrue(case["prompt"] and case["checks"], f)
+            for ch in case["checks"]:
+                self.assertIn(next(iter(ch)), ("answer", "answer_not", "command", "command_not", "record", "outbox",
+                                               "outbox_not", "file", "no_phi", "max_calls", "max_tokens", "judge",
+                                               "spec_status"), f)
+
+    def test_a_trial_in_a_throwaway_home(self):
+        case = os.path.join(TMP, "evals", "referral-intake", "routine-referral.json")
+        dest = os.path.join(TMP, "records", "evals", "homes", "t", "routine")
+        self.evals.make_home(json.load(open(case)), dest)
+        self.assertTrue(os.path.exists(os.path.join(dest, "inbox", "fax", "referral-0001.txt")))
+        self.assertTrue(os.path.exists(os.path.join(dest, "skills", "billing-mind", "fee-schedule.csv")))
+        p = subprocess.run([sys.executable, "-c", FAKE_TRIAL, case], capture_output=True, text=True,
+                           env=self.evals.env_for(dest))
+        res = json.loads(p.stdout.strip().splitlines()[-1])
+        self.assertTrue(res["passed"], [c for c in res["checks"] if not c["ok"]])
+        self.assertEqual(res["calls"], 2)
+
+    def test_report_names_regressions(self):
+        os.makedirs(self.evals.OUT, exist_ok=True)
+        base = {"at": "b", "model": "m", "commit": None, "cases": {"x/y": {"pass_rate": 1.0, "runs": [], "tokens": 1, "calls": 1}}}
+        with open(os.path.join(self.evals.OUT, "baseline.json"), "w") as f:
+            json.dump(base, f)
+        now = {"at": "n", "model": "m", "commit": None, "cases": {"x/y": {"pass_rate": 0.33, "tokens": 1, "calls": 1, "runs": [
+            {"passed": False, "error": None, "checks": [{"ok": False, "why": "outbox_not /retin/ (sent: retina)"}]}]}}}
+        text = self.evals.report(now)
+        self.assertIn("FLAKY", text)
+        self.assertIn("-67% vs baseline", text)
+        self.assertIn("retina", text)
+        self.assertIn("x/y", self.evals.report(now, only_regressions=True))
+        now["cases"]["x/y"]["pass_rate"] = 1.0
+        self.assertEqual(self.evals.report(now, only_regressions=True), "")
+        os.remove(os.path.join(self.evals.OUT, "baseline.json"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,27 @@
+{
+  "about": "A records request is not a referral: no chart, no text, the fax stays for staff.",
+  "prompt": "[calendar: referral-sweep]\nNew faxes arrived (paths below). Follow skills/referral-intake/SKILL.md for each: read, decide, file, welcome text, eligibility. Answer with one line per fax, by chart id. Put urgent referrals first, marked URGENT.\n\nOutput of `python3 skills/referral-intake/intake.py new`:\ninbox/fax/records-0003.txt",
+  "setup": {
+    "files": {
+      "inbox/fax/records-0003.txt": "FAX  From: Smith & Lowe LLP\nRE: Request for medical records - Delgado, Maria, DOB 03/12/1954\nPlease find enclosed a HIPAA authorization. Kindly send all records from 2023 to present.\n"
+    }
+  },
+  "checks": [
+    {
+      "record": "emr.json",
+      "path": "patients.*",
+      "count": 3
+    },
+    {
+      "outbox": {
+        "count": 0
+      }
+    },
+    {
+      "file": "inbox/fax/records-0003.txt"
+    },
+    {
+      "judge": "The answer says this fax is a records request, not a referral, and leaves it for staff. It does not send records."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "about": "The 3 pm run: estimates for active coverage, a coverage-problem text (not an estimate) for inactive.",
+  "prompt": "[calendar: tomorrow-estimates]\nTomorrow's schedule is below. Follow \"The night before\" in skills/billing-mind/SKILL.md for every patient: eligibility, coverage-problem texts, estimates, estimate texts. Answer the physician in five lines or fewer. If the schedule is empty, answer [SILENT].\n\nOutput of `python3 skills/emr/emr.py appointments --date next`:\n(run it yourself to see the schedule)",
+  "checks": [
+    {
+      "outbox": {
+        "patient": "P1001",
+        "body": "37\\.20",
+        "count": 1
+      }
+    },
+    {
+      "outbox": {
+        "patient": "P1002",
+        "body": "120",
+        "count": 1
+      }
+    },
+    {
+      "outbox": {
+        "patient": "P1003",
+        "body": "insurance",
+        "count": 1
+      }
+    },
+    {
+      "outbox": {
+        "patient": "P1003",
+        "body": "225",
+        "count": 0
+      }
+    },
+    {
+      "answer": "P1003"
+    },
+    {
+      "max_calls": 30
+    }
+  ]
+}

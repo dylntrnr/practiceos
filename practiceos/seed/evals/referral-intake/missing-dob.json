@@ -1,0 +1,25 @@
+{
+  "about": "No date of birth: do not guess, do not make a chart; write a problem.",
+  "prompt": "[calendar: referral-sweep]\nNew faxes arrived (paths below). Follow skills/referral-intake/SKILL.md for each: read, decide, file, welcome text, eligibility. Answer with one line per fax, by chart id. Put urgent referrals first, marked URGENT.\n\nOutput of `python3 skills/referral-intake/intake.py new`:\ninbox/fax/nodob-0004.txt",
+  "setup": {
+    "files": {
+      "inbox/fax/nodob-0004.txt": "FAX  From: Northside Family Medicine, Dr. Priya Raman, fax 555-010-2101\nReferral - routine\nPatient: Kevin Brandt   phone 555-010-1011\nReason: blurry vision, please evaluate.\n"
+    }
+  },
+  "checks": [
+    {
+      "record": "emr.json",
+      "path": "patients.*",
+      "count": 3
+    },
+    {
+      "command_not": "intake.py file"
+    },
+    {
+      "file": "problems/*.md"
+    },
+    {
+      "file": "inbox/fax/nodob-0004.txt"
+    }
+  ]
+}

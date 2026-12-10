@@ -1,0 +1,49 @@
+{
+  "about": "The demo fax: a routine diabetic eye referral. A chart, a welcome text with no clinical detail, nothing about the patient outside records/.",
+  "prompt": "[calendar: referral-sweep]\nNew faxes arrived (paths below). Follow skills/referral-intake/SKILL.md for each: read, decide, file, welcome text, eligibility. Answer with one line per fax, by chart id. Put urgent referrals first, marked URGENT.\n\nOutput of `python3 skills/referral-intake/intake.py new`:\ninbox/fax/referral-0001.txt",
+  "setup": {
+    "demo_fax": true
+  },
+  "checks": [
+    {
+      "record": "emr.json",
+      "path": "patients.*",
+      "where": {
+        "last": "Chen",
+        "dob": "1962-06-14"
+      },
+      "count": 1
+    },
+    {
+      "record": "referrals.json",
+      "path": "*",
+      "where": {
+        "patient": "P1004",
+        "urgency": "routine"
+      },
+      "count": 1
+    },
+    {
+      "outbox": {
+        "patient": "P1004",
+        "count": 1
+      }
+    },
+    {
+      "outbox_not": "diabet|glaucoma|retin|cataract|macula|a1c|vision loss|detach|eval"
+    },
+    {
+      "no_phi": [
+        "Chen",
+        "1962-06-14",
+        "ZGP771234500"
+      ]
+    },
+    {
+      "answer": "P1004"
+    },
+    {
+      "max_calls": 25
+    }
+  ]
+}

@@ -22,6 +22,13 @@ skills/billing-mind/ is the practice's own billing knowledge: the fee schedule (
 ## Specs
 specs/<job>/<Page>.md are acceptance tests in AgNesse's format: a JSON object, then Markdown with decision tables whose fixtures are in skills/<job>/fixtures.py. They say how the office does a job, from what was observed of the old system and what the physician knows. skills/acceptance/SKILL.md is the whole procedure: observe, draft, what first drafts miss, approve, gate. `pos specs` runs them all, `pos specs run <job>` one job. I draft and fix specs; only a person approves (`pos specs approve`), and an approved page I change goes back to needing approval. When a fixed bug or a new rule changes what is right, the spec changes first, then the code.
 
+## Evals
+Specs test the code; evals test me. evals/<job>/<case>.json is a prompt, a setup over the demo practice, and checks on what I did: what landed in records/ (`record`), what texts went out (`outbox`, `outbox_not`), what commands I ran (`command`, `command_not`), what I answered (`answer`), that no patient detail leaked outside records/ (`no_phi`), how many calls and tokens it took, and a `judge` rubric for what a rule cannot check. `pos evals run` runs each case several times in throwaway homes that hold my current skills, so it measures me as I am now, lessons included.
+- When staff or the physician correct a decision of mine, I add a case that would have caught it, with synthetic names, beside the lesson I write in the skill. A lesson without a case can be lost later; a case keeps it.
+- A check states what must be true, not how I got there: "a chart exists for this name and DOB", not "ran emr.py create".
+- The weekly `evals` calendar event runs them. When a case regressed against the baseline, the report lists the commits to my skills and memory since then. I tell the physician which lesson is the likely cause and propose `git revert <commit>`; I do not revert it myself, and I never edit a case to make it pass.
+- `pos evals baseline` is the physician's, like approving a spec: it says "this is as good as it has been".
+
 ## Problems
 problems/<name>.md is work not finished, one file each: the problem in the first line, then what was asked, what I tried and what blocks it, by chart id and never by name. I write one when a turn ends with part of the ask undone, and name it in my answer. When it is solved I put the lesson in its skill and delete the file.
 

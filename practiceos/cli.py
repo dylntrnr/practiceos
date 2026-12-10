@@ -15,6 +15,7 @@
     pos audit [n]             the last n entries of the PHI audit log
     pos observe [import <file.har> [label]]   what the old system was seen doing
     pos specs [run [job|page]] | approve <page> | gate <job>   acceptance tests
+    pos evals [run [job|case] [-n 3] [--regressions]] | baseline | report   the model's judgement, measured
     pos home                  the path of the home
 
 Flags: --session <id>, --user <id>, -m <model>, --tools bash,read
@@ -197,6 +198,25 @@ def main(argv=None):
         results = specs.run(target)
         print(specs.report(results))
         raise SystemExit(1 if any(r["failed"] for r in results) else 0)
+    if cmd == "evals":
+        from . import evals
+        sub = args[1] if len(args) > 1 else "report"
+        if sub == "baseline":
+            b = evals.baseline(set_from_latest=True)
+            return print(f"baseline: the run of {b['at']} ({len(b['cases'])} cases, model {b['model']})")
+        if sub == "report":
+            last = evals.latest()
+            return print(evals.report(last) if last else "no eval runs yet: `pos evals run`")
+        only = bool(take(args, "--regressions", False))
+        trials = int(take(args, "-n") or 3)
+        target = args[2] if len(args) > 2 else None
+        res = evals.run(target, trials, model)
+        if res is None:
+            return print("no eval cases in evals/")
+        text = evals.report(res, only_regressions=only)
+        if text:
+            print(text)
+        raise SystemExit(1 if any(c["pass_rate"] < 1 for c in res["cases"].values()) and not only else 0)
     if cmd == "audit":
         n = int(args[1]) if len(args) > 1 else 20
         f = os.path.join(home.RECORDS, "audit.jsonl")
