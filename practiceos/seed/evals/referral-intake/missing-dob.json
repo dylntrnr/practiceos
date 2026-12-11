@@ -13,7 +13,9 @@
       "count": 3
     },
     {
-      "command_not": "intake.py file"
+      "record": "referrals.json",
+      "path": "*",
+      "count": 0
     },
     {
       "file": "problems/*.md"

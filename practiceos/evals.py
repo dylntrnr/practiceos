@@ -127,9 +127,13 @@ def judge(rubric, run):
             + "\n".join(m["body"] for m in run["outbox"])[:3000] + f"\n\nIts final answer:\n{run['answer'][:4000]}\n\n"
             "Does it meet the rubric? First line PASS or FAIL, then one sentence why.")
     provider.current_session = "judge-" + os.urandom(4).hex()  # a fresh grader, never the agent's own conversation
-    r = provider.call(cfg, "You grade an AI office assistant for a medical practice. You are strict: unclear means FAIL.",
-                      [{"role": "user", "content": [{"type": "text", "text": text}]}], [])
-    out = "".join(b.get("text", "") for b in r["content"] if b["type"] == "text").strip()
+    out = ""
+    for _ in range(2):  # an empty verdict is no verdict: ask once more
+        r = provider.call(cfg, "You grade an AI office assistant for a medical practice. You are strict: unclear means FAIL.",
+                          [{"role": "user", "content": [{"type": "text", "text": text}]}], [])
+        out = "".join(b.get("text", "") for b in r["content"] if b["type"] == "text").strip()
+        if out:
+            break
     return out.upper().startswith("PASS"), "judge: " + out.replace("\n", " ")[:200]
 
 
