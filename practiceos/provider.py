@@ -63,6 +63,7 @@ def anthropic(cfg, system, messages, tools):
     u = r.get("usage", {})
     stop = {"tool_use": "tool_use", "max_tokens": "max_tokens"}.get(r.get("stop_reason"), "end")
     return {"content": [b for b in r["content"] if b["type"] in ("text", "tool_use")], "stop": stop,
+            "stop_reason": r.get("stop_reason"),
             "usage": {"in": u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0)
                       + u.get("cache_creation_input_tokens", 0),
                       "cached": u.get("cache_read_input_tokens", 0), "out": u.get("output_tokens", 0)}}

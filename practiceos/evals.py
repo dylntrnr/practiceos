@@ -39,6 +39,11 @@ CLINICAL = r"diabet|glaucoma|retin|cataract|macula|cancer|tumou?r|biopsy|a1c|vis
 
 # ---------- checks: each returns (passed, why) ----------
 
+def strip_heredocs(cmd):
+    """A command without the text it writes into files (cat > f <<'EOF' ... EOF): checks look at what ran."""
+    return re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?^\s*\1\s*$", "<<heredoc", cmd, flags=re.S | re.M)
+
+
 def walk(obj, path):
     cur = [obj]
     for part in filter(None, path.split(".")):
@@ -134,6 +139,8 @@ def judge(rubric, run):
         out = "".join(b.get("text", "") for b in r["content"] if b["type"] == "text").strip()
         if out:
             break
+    if not out:  # no verdict is not a FAIL of the agent: say so, so the report can tell them apart
+        return False, f"judge gave no verdict (stop_reason {r.get('stop_reason')!r}): rerun this case"
     return out.upper().startswith("PASS"), "judge: " + out.replace("\n", " ")[:200]
 
 
@@ -151,7 +158,7 @@ def trial(case_file):
     except Exception as e:
         answer, error = "", f"{type(e).__name__}: {e}"
     uses = [b for m in a.messages if m["role"] == "assistant" for b in m["content"] if b["type"] == "tool_use"]
-    commands = [b["input"].get("command", "") for b in uses if b["name"] == "bash"]  # what it ran, not what it wrote
+    commands = [strip_heredocs(b["input"].get("command", "")) for b in uses if b["name"] == "bash"]  # what it ran
     run = {"prompt": case["prompt"], "answer": answer, "commands": commands, "calls": len(uses), "usage": a.usage,
            "outbox": load_record("outbox.jsonl") or []}
     checks = []
