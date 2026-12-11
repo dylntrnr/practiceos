@@ -606,6 +606,21 @@ class TestTrust(unittest.TestCase):
                             "welcome"], capture_output=True, text=True, env={**ENV, "POS_APPROVED": item["id"]})
         self.assertIn("no approval on record", p.stderr)
 
+    def test_a_stale_draft_expires_and_cannot_be_approved(self):
+        from practiceos import home
+        ladder.set_stage("patient-outreach", "draft", "dr")
+        subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                        "welcome"], capture_output=True, env=ENV)
+        item = ladder.items("queue")[-1]
+        cfg = home.load_cfg()
+        try:
+            home.save_cfg({**cfg, "queue_ttl_hours": 0})
+            with self.assertRaises(KeyError):
+                ladder.decide(item["id"], True, "maria")
+            self.assertEqual([i for i in ladder.items("queue") if i["id"] == item["id"]][0]["state"], "expired")
+        finally:
+            home.save_cfg(cfg)
+
     def test_proposals_cannot_mark_themselves_graded(self):
         ladder.set_stage("patient-outreach", "shadow", "dr")
         subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",

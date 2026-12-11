@@ -196,6 +196,8 @@ def decide(item_id, approve, by, note=""):
     it = next((i for i in items("queue") if i["id"] == item_id), None)
     if not it or it.get("state") != "open":
         raise KeyError(item_id)
+    if approve and it["id"] not in [p["id"] for p in pending("queue")]:  # it went stale since someone listed it
+        raise KeyError(f"{item_id} expired: it is older than queue_ttl_hours and was not sent")
     result = ""
     if approve:
         trust.append("decisions.jsonl", {"kind": "queue", "id": item_id, "state": "approved", "by": by, "at": now()})

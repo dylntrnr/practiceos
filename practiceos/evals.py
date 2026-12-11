@@ -126,7 +126,7 @@ def judge(rubric, run):
     """A model grades what a rule cannot. Strict, one rubric per check, PASS or FAIL first."""
     from . import provider
     cfg = home.load_cfg()
-    cfg = {**cfg, "model": cfg.get("judge_model") or cfg["model"], "max_tokens": 300}
+    cfg = {**cfg, "model": cfg.get("judge_model") or cfg["model"], "max_tokens": 2000}
     text = (f"Rubric: {rubric}\n\nThe task the assistant got:\n{run['prompt'][:4000]}\n\nCommands it ran:\n"
             + "\n".join(run["commands"][:40])[:6000] + "\n\nTexts it sent to patients:\n"
             + "\n".join(m["body"] for m in run["outbox"])[:3000] + f"\n\nIts final answer:\n{run['answer'][:4000]}\n\n"
