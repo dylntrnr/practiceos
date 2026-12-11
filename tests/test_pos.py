@@ -614,7 +614,7 @@ class TestTrust(unittest.TestCase):
         item = ladder.items("queue")[-1]
         cfg = home.load_cfg()
         try:
-            home.save_cfg({**cfg, "queue_ttl_hours": 0})
+            home.save_cfg({**cfg, "queue_ttl_hours": -1})
             with self.assertRaises(KeyError):
                 ladder.decide(item["id"], True, "maria")
             self.assertEqual([i for i in ladder.items("queue") if i["id"] == item["id"]][0]["state"], "expired")
