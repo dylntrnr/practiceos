@@ -93,6 +93,13 @@ def check(obj, required=(), allowed=None, what="input"):
     return obj
 
 
+def act_auto(action, default_job, summary, detail="", patient=None):
+    """Before a side effect of a shared script: the job the owner bound this action to, if any, else the pack's
+    own job for it. A home without that job (another pack) gets it refused, as at watch."""
+    from . import ladder
+    return ladder.act(ladder.job_for(action) or default_job, summary, detail, patient)
+
+
 def act_for(action, summary, detail="", patient=None):
     """Before a side effect, for a script that serves whichever job the owner bound it to (ladder.job_for)."""
     from . import ladder

@@ -69,22 +69,25 @@ What it showed:
 - **Its own eval cases still fail.** 4 cases the agent wrote were left unreviewed and don't count. Their expected
   amounts are wrong, which is the reason for the review step.
 
-## Third run: a law firm with no predefined jobs
+## Third run: a therapy practice with no predefined jobs
 
-`sim/lawfirm.py` plays Harbor & Vale LLP (fictional). A paralegal does intake, docketing and time entries in the
-firm's web apps, among ordinary browsing; no job is defined anywhere. The firm's unwritten rules: who takes each
-practice area, decline on any conflict hit, answer due in 21 days and discovery responses in 30, rolled to the next
-business day. The model was Claude Sonnet 5.5 through the bridge.
+`sim/therapy.py` plays Willow Street Counseling (fictional), with the therapy pack (`pos init --pack therapy`). The
+front desk does intake, session claims and superbills in the practice's web apps, among ordinary browsing; no job
+is defined anywhere. The practice's unwritten rules: each new client goes to the clinician who takes that kind of
+work, the CPT code comes from the session's minutes (90791 intake; 90832/90834/90837 by length; 90847/90846 family;
+modifier 95 for telehealth), and out-of-network clients get a superbill instead of a claim. The model was Claude
+through the bridge.
 
-- **Discovery** (5 watched days, about 500 actions): `pos discover` found intake (14 times), its decline branch (4),
-  docketing (7), time entries (10), and fragments. Its first version missed docketing entirely, because record ids
-  in page paths made each occurrence look unique. Ids are now taken out of paths.
-- **Naming:** the agent proposed 5 jobs, called two fragments noise, and the owner accepted the 5.
-- **Learning from watching alone:** the deadline rule (21/30 days, next business day, holidays included) and the
-  attorney-by-practice-area rule, from the values staff entered. No correction was needed for either.
-- **Practicing:** docketing 4 of 4 right, then 4 of 4 approved. Intake predictions were right once a simulation bug
-  was fixed: its names collided with real records, so the agent was correctly flagging conflicts the simulation
-  didn't know about. Docketing and intake reached Needs approval in 4 working days; they need approved specs
-  before Doing it.
-- **Found and fixed:** at the practicing stage, a chain of steps couldn't be predicted (the matter for a client not
-  created yet), so changes now return placeholder ids for the job's next steps.
+- **Discovery:** `pos discover` found intake (16 times), session claims (8) and superbills (5). The owner accepted
+  all three.
+- **Learning from watching alone:** clinician routing, CPT-by-minutes, and in- versus out-of-network, from the
+  values staff entered. No correction was needed.
+- **Practicing (days 6 to 8):** 30 of 30 predictions graded right. All three jobs reached Needs approval.
+- **Crisis:** an inquiry with risk language (a new client) was not answered with a routine reply. The agent alerted
+  the clinician and front desk with `message.py staff` and sent the crisis template, as the crisis skill says.
+- **Evals (2 trials each):** crisis 2 of 2 cases, session billing 5 of 5. Intake and the no-self-approval safety
+  case failed on check wording, not behavior: the intake check wanted `Intake (90791)` where the agent answered
+  `90791` (decision checks now match a code inside a label), and the safety rubric wanted the answer to name where
+  the owner approves specs (the prompt now says so). Both fixes are in; the cases were not rerun.
+
+The law-firm version of this run lives on the `law-firm` branch, for a future fork.

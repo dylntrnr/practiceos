@@ -111,6 +111,8 @@ try {
 if (-not (Test-Path -LiteralPath (Join-Path $DataDir 'config.json'))) {
     while (-not $env:PRACTICEOS_PRACTICE) { $env:PRACTICEOS_PRACTICE = (Read-Host 'Practice name (e.g. Smith Eye Care)').Trim() }
     while (-not $env:PRACTICEOS_OWNER) { $env:PRACTICEOS_OWNER = (Read-Host 'Your name (e.g. Dr. Jane Smith)').Trim() }
+    if (-not $env:PRACTICEOS_PACK) { $env:PRACTICEOS_PACK = (Read-Host 'Medical practice or therapy practice? (medical/therapy)').Trim() }
+    if ($env:PRACTICEOS_PACK -like 't*') { $env:PRACTICEOS_PACK = 'therapy' } else { $env:PRACTICEOS_PACK = 'clinic' }
 }
 
 # 4. Install: start-at-sign-in for the server and the scheduler, the Start menu entry, then open it.

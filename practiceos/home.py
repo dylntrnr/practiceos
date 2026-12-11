@@ -72,7 +72,10 @@ def packs():
 def seed_file(rel):
     """Where a home file came from: the home's pack first, then the core seed (None if neither)."""
     pack = (load_cfg() or {}).get("pack")
-    for root in ([os.path.join(SRC, "packs", pack)] if pack else []) + [os.path.join(SRC, "seed")]:
+    roots = [os.path.join(SRC, "packs", pack)] if pack else []
+    if pack and pack in packs():
+        roots += [os.path.join(SRC, "packs", o) for s, o in packs()[pack].get("include", {}).items() if rel.startswith(s)]
+    for root in roots + [os.path.join(SRC, "seed")]:
         p = os.path.join(root, rel)
         if os.path.exists(p):
             return p
@@ -92,8 +95,12 @@ def init(practice, owner, npi="", pack=None):
             raise SystemExit(f"no pack {pack!r}; there are: {', '.join(packs())}")
         roots.insert(0, os.path.join(SRC, "packs", pack))
         terms.update({k: v for k, v in packs()[pack].items() if k in CORE_TERMS})
-    for seed in roots:
-        for src in glob.glob(os.path.join(seed, "**", "*"), recursive=True):
+    sources = [(r, "") for r in roots]  # (folder, only this subfolder of it)
+    if pack:  # a pack can borrow whole skills from another pack; its own files win
+        for sub, other in packs()[pack].get("include", {}).items():
+            sources.insert(1, (os.path.join(SRC, "packs", other), sub))
+    for seed, only in sources:
+        for src in glob.glob(os.path.join(seed, only, "**", "*"), recursive=True):
             rel = os.path.relpath(src, seed)
             if os.path.isfile(src) and "__pycache__" not in src and rel != "pack.json":
                 dst = path(rel)

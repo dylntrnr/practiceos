@@ -23,7 +23,7 @@
     pos home                  the path of the home
     pos desktop install|status|open|uninstall   run practiceOS on this computer, starting at login
     pos watch [--allow APP] [--pause N]         the desktop watcher (apps outside the browser)
-    pos inbox                 incoming work waiting under inbox/ (the law pack's sweep reads this)
+    pos inbox                 incoming work waiting under inbox/ (the inbox sweep reads this)
     pos discover [--new] | show <id> | propose <id> <job> "<Title>" "<about>"   work staff repeat, as candidate jobs
     pos doctor [--url URL]    what is set up, what is not, and how to fix it
     pos backup [dir] [--plain]   an encrypted backup of the whole home ($POS_BACKUP_PASSPHRASE)
@@ -156,8 +156,8 @@ def main(argv=None):
             pack = input(f"Pack [{'/'.join(ps)}/none]: ").strip() or "none"
         pack = None if pack == "none" else pack
         practice = input("Practice or firm name: ").strip()
-        owner = input("Owner (the doctor, lawyer or principal): ").strip()
-        npi = input("Professional ID, e.g. NPI or bar number (optional): ").strip()
+        owner = input("Owner (the physician or clinician): ").strip()
+        npi = input("NPI (optional): ").strip()
         home.init(practice, owner, npi, pack)
         return print(f"home made at {home.HOME}.\nNext: `pos desktop install` to run it on this computer, install the "
                      "watcher, and keep working: it will offer to learn the jobs you repeat (`pos discover`).")

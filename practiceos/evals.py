@@ -55,6 +55,16 @@ def norm(v):
         return s
 
 
+def same_value(got, want):
+    """Equal once normalized, or a code inside a label ("90791" and "Intake (90791)"): the decision, not its wording."""
+    g, w = norm(got), norm(want)
+    if g == w:
+        return True
+    raw = lambda v: re.sub(r"[^a-z0-9]", "", str(v if v is not None else "").lower())  # noqa: E731
+    short, long_ = sorted((raw(got), raw(want)), key=len)
+    return len(short) >= 5 and any(ch.isdigit() for ch in short) and short in long_
+
+
 def last_json(text):
     """The last JSON object in a text (a ```json block or a bare {...})."""
     for m in reversed(list(re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", text or "", re.S))):
@@ -138,7 +148,7 @@ def check(c, run):
         if got is None:
             return False, "the answer has no JSON decision"
         low = {str(k).lower(): v for k, v in got.items()}
-        miss = [f"{k}: want {v!r}, got {low.get(k.lower())!r}" for k, v in c[kind].items() if norm(low.get(k.lower())) != norm(v)]
+        miss = [f"{k}: want {v!r}, got {low.get(k.lower())!r}" for k, v in c[kind].items() if not same_value(low.get(k.lower()), v)]
         return not miss, "decision matches" if not miss else "decision differs: " + "; ".join(miss)
     if kind == "spec_status":
         from . import specs

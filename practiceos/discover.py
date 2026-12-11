@@ -80,7 +80,7 @@ def stretches(events):
     return out
 
 
-def mine(events, min_count=4, min_days=2, max_len=16, min_len=3):
+def mine(events, min_count=4, min_days=2, max_len=30, min_len=3):
     """Recurring step sequences, longest first; an occurrence is counted once, in the longest sequence it fits."""
     seqs = [(dev, evs, [token(e) for e in evs]) for dev, evs in stretches(events)]
     used = [[False] * len(toks) for _, _, toks in seqs]
@@ -103,6 +103,9 @@ def mine(events, min_count=4, min_days=2, max_len=16, min_len=3):
                 continue
             if len(set(t.split(" ")[1].split("/")[0] for t in gram)) == 1 and all(t.startswith("NAV") for t in gram):
                 continue  # only moving between screens of one app: not a job
+            tri = [gram[k:k + 3] for k in range(len(gram) - 2)]
+            if len(set(tri)) < len(tri):
+                continue  # the same steps twice inside: back-to-back repetitions of a shorter job, not a job
             for si, i in free:
                 for k in range(i, i + n):
                     used[si][k] = True
@@ -111,7 +114,44 @@ def mine(events, min_count=4, min_days=2, max_len=16, min_len=3):
                           "count": len(free), "days": sorted(days), "devices": sorted({seqs[si][0] for si, _ in free}),
                           "apps": sorted({t.split(" ")[1].split("/")[0] for t in gram}),
                           "fields": fields(instances), "instances": instances})
-    return sorted(found, key=lambda c: -c["count"] * len(c["steps"]))
+    return sorted(merge(found), key=lambda c: -c["count"] * len(c["steps"]))
+
+
+def core(a, b):
+    """The longest run of steps two sequences share, in order and unbroken."""
+    best, at = 0, 0
+    prev = [0] * (len(b) + 1)
+    for i in range(1, len(a) + 1):
+        cur = [0] * (len(b) + 1)
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                cur[j] = prev[j - 1] + 1
+                if cur[j] > best:
+                    best, at = cur[j], i
+        prev = cur
+    return a[at - best:at]
+
+
+def merge(found, share=0.8):
+    """Variants of one job (a stray step before or after it, one optional step) become one candidate: the steps they
+    share, with all their occurrences."""
+    out = []
+    for c in sorted(found, key=lambda c: -c["count"]):
+        for m in out:
+            k = core(m["steps"], c["steps"])
+            if len(k) >= share * min(len(m["steps"]), len(c["steps"])) and len(k) >= 3:
+                m["steps"] = k
+                m["count"] += c["count"]
+                m["days"] = sorted(set(m["days"]) | set(c["days"]))
+                m["devices"] = sorted(set(m["devices"]) | set(c["devices"]))
+                m["apps"] = sorted({t.split(" ")[1].split("/")[0] for t in k})
+                m["instances"] += c["instances"]
+                m["fields"] = fields(m["instances"])
+                m["id"] = hashlib.sha1("\n".join(k).encode()).hexdigest()[:8]
+                break
+        else:
+            out.append(c)
+    return out
 
 
 def fields(instances):

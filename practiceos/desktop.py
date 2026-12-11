@@ -157,7 +157,7 @@ SETUP = r"""
 import json, os, sys
 from practiceos import home, staff
 practice, owner, tokfile, owner_id = sys.argv[1:5]
-cfg = home.load_cfg() or home.init(practice, owner)
+cfg = home.load_cfg() or home.init(practice, owner, pack=os.environ.get("PRACTICEOS_PACK") or "clinic")
 tok = None
 try:
     tok = open(tokfile).read().strip()
@@ -191,6 +191,8 @@ def setup_home(home, practice=None, owner=None):
     if not os.path.isfile(os.path.join(home, "config.json")):
         practice = practice or os.environ.get("PRACTICEOS_PRACTICE") or _ask("Practice name: ")
         owner = owner or os.environ.get("PRACTICEOS_OWNER") or _ask("Your name (the owner): ")
+        kind = os.environ.get("PRACTICEOS_PACK") or _ask("Medical practice or therapy practice? [medical/therapy]: ")
+        os.environ["PRACTICEOS_PACK"] = "therapy" if kind.strip().lower().startswith("t") else "clinic"
         if not practice or not owner:
             raise SystemExit("practiceOS needs the practice name and the owner's name: "
                              "install --practice \"Smith Eye Care\" --owner \"Dr. Jane Smith\"")

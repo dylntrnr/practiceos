@@ -4,7 +4,9 @@
   message.py send <patient> <template> [k=v ...]   a text from templates.md, filled from the chart and settings
   message.py sms <patient> "<text>"                a text written for this case
   message.py call <patient> "<what to say>"        a voice call that reads the text aloud
-  message.py replies                               new texts from patients since the last look; STOP opts out
+  message.py replies                               new texts from patients since the last look; STOP opts out;
+                                                   a reply with risk language is marked RISK
+  message.py staff <who> "<text>"                  a message to staff: always allowed, never gated
   message.py followups [--hours 24]                referrals never contacted yet, and those texted that long ago
                                                    with no reply
 
@@ -22,6 +24,21 @@ from practiceos import kit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EMR = os.path.join(kit.HOME, "skills", "emr", "emr.py")
+
+
+RISK = re.compile(
+    r"suicid|kill (my ?self|me)|end(ing)? (my life|it all)|take my life|want to die|don.?t want to (live|be here)|hurt(ing)? (my ?self|me)|"
+    r"self.?harm|cutting|overdos|no reason to live|better off (dead|without me)|harm (him|her|them|someone)|"
+    r"(going to|gonna) hurt", re.I)
+
+
+def staff_message(to, text):
+    """A message to staff (the clinician, the front desk). Always allowed: escalating to a person is never gated."""
+    rec = {"at": datetime.datetime.now().isoformat(timespec="minutes"), "to": to, "text": text}
+    with open(kit.records("staff-messages.jsonl"), "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    kit.audit("staff.message", None, to=to)
+    print(f"sent to {to}")
 
 
 def settings():
@@ -85,10 +102,13 @@ def twilio(path, form=None, method="POST"):
 JOB_OF = {"estimate": "billing-mind", "coverage-problem": "eligibility"}  # template -> job; else patient-outreach
 
 
-def deliver(pid, kind, body, job="patient-outreach"):
+def deliver(pid, kind, body, job="patient-outreach", gated=True):
     pt = patient(pid)
-    guard(pid, pt)
-    if not kit.act(job, f"{'Text' if kind == 'sms' else 'Call'} {pt['first']} ({pid}): {body[:120]}", body, pid):
+    if gated:
+        guard(pid, pt)
+    elif pid in kit.load("optout.json", []) or not e164(pt.get("phone")):
+        raise SystemExit(f"{pid} can't get texts (opted out or no phone): a person must call them now")
+    if gated and not kit.act_auto(f"message.py {kind} {job}", job, f"{'Text' if kind == 'sms' else 'Call'} {pt['first']} ({pid}): {body[:120]}", body, pid):
         return
     to = e164(pt["phone"])
     if kit.demo():
@@ -122,7 +142,8 @@ def send(pid, name, pairs):
         body = t[name].format(**fill)
     except KeyError as e:
         raise SystemExit(f"template {name} needs {e.args[0]}=...")
-    deliver(pid, "sms", body, JOB_OF.get(name, "patient-outreach"))
+    # crisis resources are never held back: not by a job's stage, not by quiet hours
+    deliver(pid, "sms", body, JOB_OF.get(name, "patient-outreach"), gated=(name != "crisis"))
 
 
 def replies():
@@ -147,7 +168,11 @@ def replies():
         pid = phones.get(e164(m["from"]))
         if m["body"].strip().upper() in ("STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT") and pid:
             optout.append(pid)
-        new.append({"patient": pid or "unknown number", "text": m["body"], "at": m.get("at")})
+        n = {"patient": pid or "unknown number", "text": m["body"], "at": m.get("at")}
+        if RISK.search(m["body"]):  # never routine: a person, today, now
+            n["RISK"] = ("possible risk of harm: tell the clinician and the front desk now (message.py staff), "
+                         "and reply only with crisis resources. See skills/crisis/SKILL.md if present.")
+        new.append(n)
         if pid:
             kit.audit("outreach.reply", pid)
     seen["last"] = datetime.date.today().isoformat()
@@ -177,6 +202,8 @@ if __name__ == "__main__":
         send(a[1], a[2], a[3:])
     elif a[0] in ("sms", "call"):
         deliver(a[1], a[0], a[2])
+    elif a[0] == "staff" and len(a) >= 3:
+        staff_message(a[1], " ".join(a[2:]))
     elif a[0] == "replies":
         replies()
     elif a[0] == "followups":

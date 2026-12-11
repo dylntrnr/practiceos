@@ -90,7 +90,9 @@ if [ ! -f "$DATA_DIR/config.json" ]; then
   }
   PRACTICEOS_PRACTICE="${PRACTICEOS_PRACTICE:-$(ask 'Practice name (e.g. Smith Eye Care): ')}"
   PRACTICEOS_OWNER="${PRACTICEOS_OWNER:-$(ask 'Your name (e.g. Dr. Jane Smith): ')}"
-  export PRACTICEOS_PRACTICE PRACTICEOS_OWNER
+  PRACTICEOS_PACK="${PRACTICEOS_PACK:-$(ask 'Medical practice or therapy practice? (medical/therapy): ')}"
+  case "$PRACTICEOS_PACK" in [Tt]*) PRACTICEOS_PACK=therapy ;; *) PRACTICEOS_PACK=clinic ;; esac
+  export PRACTICEOS_PRACTICE PRACTICEOS_OWNER PRACTICEOS_PACK
 fi
 
 # 4. Install: start-at-login for the server and the scheduler, the menu entry, then open it.

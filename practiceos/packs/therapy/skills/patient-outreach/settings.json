@@ -1,0 +1,8 @@
+{
+  "phone": "(555) 010-0600",
+  "scheduling_link": "https://example.com/book",
+  "forms_link": "https://example.com/forms",
+  "room_link": "https://doxy.me/your-room",
+  "quiet_hours_start": 20,
+  "quiet_hours_end": 8
+}

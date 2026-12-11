@@ -7,6 +7,8 @@
   emr.py attach <id> <file> --title "Referral from Dr. X"       a document on the chart
   emr.py note <id> "<text>"                                     a note on the chart
   emr.py appointments [--date tomorrow|YYYY-MM-DD]              the schedule of a day
+  emr.py book '<json>'                                          an appointment: {"patient","date","time","visit",
+                                                                "clinician","location"}
 
 A patient is {"id","first","last","dob","sex","phone","email","address",
               "coverage": {"payer","payer_id","member_id","group"}, "referring"}.
@@ -20,8 +22,9 @@ import sys
 
 from practiceos import kit
 
+APPT_KEYS = {"patient", "date", "time", "visit", "clinician", "location"}
 PATIENT_KEYS = {"first", "last", "dob", "sex", "phone", "email", "address", "coverage", "referring"}
-COVERAGE_KEYS = {"payer", "payer_id", "member_id", "group"}
+COVERAGE_KEYS = {"payer", "payer_id", "member_id", "group", "network"}
 
 
 # ---------- the demo store: records/emr.json ----------
@@ -64,6 +67,12 @@ def local(cmd, a):
         d["patients"][a.id]["coverage"] = a.coverage
         kit.save("emr.json", d)
         return {"coverage": a.id}
+    if cmd == "book":
+        if a.appt["patient"] not in d["patients"] and not str(a.appt["patient"]).startswith("P-pending-"):
+            sys.exit(f"no patient {a.appt['patient']}")
+        d["appointments"].append(dict(a.appt))
+        kit.save("emr.json", d)
+        return {"booked": a.appt["patient"], "date": a.appt["date"], "time": a.appt["time"]}
     if cmd == "appointments":
         day = kit.day(a.date)
         rows = [dict(x, patient_name=f"{d['patients'][x['patient']]['first']} {d['patients'][x['patient']]['last']}")
@@ -165,6 +174,7 @@ def main():
     t = sub.add_parser("attach"); t.add_argument("id"); t.add_argument("file"); t.add_argument("--title", default="Document")
     n = sub.add_parser("note"); n.add_argument("id"); n.add_argument("text")
     cv = sub.add_parser("coverage"); cv.add_argument("id"); cv.add_argument("json")
+    sub.add_parser("book").add_argument("json")
     sub.add_parser("appointments").add_argument("--date", default="tomorrow")
     a = ap.parse_args()
     if a.cmd == "create":
@@ -173,11 +183,20 @@ def main():
             kit.check(p["coverage"], (), COVERAGE_KEYS, "coverage")
     if a.cmd == "coverage":
         a.coverage = kit.check(json.loads(a.json), ("payer", "member_id"), COVERAGE_KEYS, "coverage")
+    if a.cmd == "book":
+        a.appt = kit.check(json.loads(a.json), ("patient", "date", "time", "visit"), APPT_KEYS, "appointment")
+        if not kit.act_auto("emr.py book", "scheduling", f"Book {a.appt['visit']} for {a.appt['patient']} on "
+                            f"{a.appt['date']} {a.appt['time']}" + (f" with {a.appt['clinician']}" if a.appt.get("clinician") else ""),
+                            a.appt, a.appt["patient"]):
+            return
     if a.cmd in ("create", "attach", "note", "coverage"):
         what = {"create": "Create a chart", "attach": f"Attach {getattr(a, 'file', '')} to {getattr(a, 'id', '')}",
                 "coverage": f"Set insurance on {getattr(a, 'id', '')}: {getattr(a, 'json', '')[:80]}",
                 "note": f"Note on {getattr(a, 'id', '')}: {getattr(a, 'text', '')[:80]}"}[a.cmd]
-        if not kit.act("referral-intake", what, vars(a), getattr(a, "id", None)):
+        if not kit.act_auto(f"emr.py {a.cmd}", "referral-intake", what, vars(a), getattr(a, "id", None)):
+            if a.cmd == "create":  # not created yet: an id the job's next steps (booking, forms) can be predicted with
+                import uuid
+                kit.out({"id": f"P-pending-{uuid.uuid4().hex[:6]}", "note": "not created yet: use this id for this job's next steps"})
             return
     use_fhir = os.environ.get("FHIR_BASE") and not kit.demo()
     result = (remote if use_fhir else local)(a.cmd, a)

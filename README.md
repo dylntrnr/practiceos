@@ -1,11 +1,11 @@
 # practiceOS
 
-An open-source agent for professional offices: medical practices, law firms, any small practice. **You keep doing
-your work. Over time, it starts doing it for you.**
+An open-source agent for the offices of independent doctors and therapists. **You keep doing your work. Over time,
+it starts doing it for you.**
 
 It runs on your own computer and watches how you and your staff work. It sees the browser, and with the desktop
-watcher, the other apps you use. It notices the work you repeat and offers to learn it: "I've seen you docket a
-deadline from a court notice 7 times this week. Want me to learn it?" Each job it learns then earns its way up a
+watcher, the other apps you use. It notices the work you repeat and offers to learn it: "I've seen you bill a
+signed session 8 times this week. Want me to learn it?" Each job it learns then earns its way up a
 ladder: it practices while staff grade it, then works with approvals, then works alone with spot-checks. You don't
 manage the agent. You check its scorecard and its evals, and tell it when it's wrong.
 
@@ -65,15 +65,22 @@ Under the hood it is a small harness in the style of [mote](https://github.com/s
 5. **Act.** Through a system's API when there is one (packs bring scripts), or through the screen (`skills/screen`:
    look, then a short plan of clicks and typing, gated like any action) when there isn't.
 
-Packs are optional starters: `packs/clinic` (referral faxes, insurance, estimates, patient outreach) and
-`packs/law` (case management: conflicts, matters, deadlines, time, letters, with no predefined jobs). The core
-is domain-neutral.
+Two packs, chosen at install:
+- **Medical** (`packs/clinic`): referral faxes to charts, insurance checks, cost estimates, patient texts and calls,
+  with those four jobs built in.
+- **Therapy** (`packs/therapy`): inquiries and intake, insurance checks, telehealth reminders with the room link,
+  session billing (CPT by session length, claims or superbills). Its jobs are discovered by watching. It has a
+  built-in crisis rule: any sign of risk goes to a person at once, with 988, at every stage, and is never
+  assessed by the agent. Psychotherapy notes are never opened.
+
+Both reuse the same chart, insurance and texting tools. Any patient reply with risk language is flagged RISK, and
+messages to staff are never gated.
 
 ## Three ways to run it
 
 | | Who it's for | What you do |
 |---|---|---|
-| **On your computer** | A doctor, a lawyer, a small office | `desktop/install-mac.sh`, `install-windows.ps1` or `install-linux.sh`: it starts at login, opens logged in, no terminal afterwards. See [docs/desktop.md](docs/desktop.md) |
+| **On your computer** | A doctor's or therapist's office | `desktop/install-mac.sh`, `install-windows.ps1` or `install-linux.sh`: it starts at login, opens logged in, no terminal afterwards. See [docs/desktop.md](docs/desktop.md) |
 | **Self-hosted** (this repo, MIT) | Practices with someone technical, IT consultants | Install it on a computer that stays on. Sign your own BAAs. Follow [Self-hosting](#self-hosting) |
 | **Hosted** | Practices that want it to just work | One server runs many practices: `pos host`. See [docs/hosting.md](docs/hosting.md) |
 | **Consulting** | Practices that want it set up for them | Connect the EMR, load the fee schedule, run the observation week, approve the first specs |

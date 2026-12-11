@@ -1,0 +1,4 @@
+{"name": "therapy", "about": "A therapy or counseling practice: inquiries and intake, insurance checks, telehealth reminders, session billing and superbills. Jobs are discovered by watching.",
+ "owner_title": "clinician", "client": "client", "sensitive": "PHI (psychotherapy notes are never yours to open, read or copy)",
+ "judgement": "Clinical judgement, and every judgement about risk,", "work": "inquiries and intake, insurance checks, scheduling, reminders, session billing, superbills", "id_label": "NPI",
+ "include": {"skills/emr": "clinic", "skills/eligibility": "clinic", "skills/patient-outreach": "clinic"}}
