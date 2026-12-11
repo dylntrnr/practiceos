@@ -102,6 +102,12 @@ def check(pid, day, stc):
            "source": "demo" if kit.demo() else "stedi", "checked": datetime.datetime.now().isoformat(timespec="minutes")}
     kit.save(f"eligibility/{pid}-{day}.json", res)
     kit.audit("eligibility.check", pid, date=day, active=res["active"])
+    if os.environ.get("POS_GRADE_VERDICTS", "1") == "1":
+        ded = res.get("deductible") or {}
+        kit.verdict("eligibility", f"Coverage for {pt.get('first', '')} ({pid}) on {day}: "
+                    + ("ACTIVE, " + f"copay {res.get('copay')}, coinsurance {res.get('coinsurance')}, deductible left "
+                       f"{ded.get('remaining')}" if res["active"] else "NOT ACTIVE" if res["active"] is False else "UNKNOWN")
+                    + (f" ({'; '.join(res['notes'][:2])})" if res.get("notes") else ""), res, pid)
     return res
 
 

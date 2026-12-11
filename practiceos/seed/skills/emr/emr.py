@@ -20,6 +20,9 @@ import sys
 
 from practiceos import kit
 
+PATIENT_KEYS = {"first", "last", "dob", "sex", "phone", "email", "address", "coverage", "referring"}
+COVERAGE_KEYS = {"payer", "payer_id", "member_id", "group"}
+
 
 # ---------- the demo store: records/emr.json ----------
 
@@ -55,6 +58,12 @@ def local(cmd, a):
         d["notes"].append({"patient": a.id, "text": a.text})
         kit.save("emr.json", d)
         return {"noted": a.id}
+    if cmd == "coverage":
+        if a.id not in d["patients"]:
+            sys.exit(f"no patient {a.id}")
+        d["patients"][a.id]["coverage"] = a.coverage
+        kit.save("emr.json", d)
+        return {"coverage": a.id}
     if cmd == "appointments":
         day = kit.day(a.date)
         rows = [dict(x, patient_name=f"{d['patients'][x['patient']]['first']} {d['patients'][x['patient']]['last']}")
@@ -65,9 +74,12 @@ def local(cmd, a):
 # ---------- FHIR R4 ----------
 
 def fhir(method, path, body=None):
-    base, token = kit.need("FHIR_BASE", "FHIR_TOKEN")
-    return kit.http(method, base.rstrip("/") + "/" + path, body,
-                    {"authorization": f"Bearer {token}", "accept": "application/fhir+json"})
+    (base,) = kit.need("FHIR_BASE")
+    token = os.environ.get("FHIR_TOKEN")  # a vendor's server needs one; an open test server doesn't
+    headers = {"accept": "application/fhir+json", "content-type": "application/fhir+json"}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    return kit.http(method, base.rstrip("/") + "/" + path, body, headers)
 
 
 def from_fhir(r, coverage=None):
@@ -100,7 +112,12 @@ def remote(cmd, a):
         cov = fhir("GET", f"Coverage?beneficiary=Patient/{a.id}&status=active").get("entry", [])
         return from_fhir(fhir("GET", f"Patient/{a.id}"), cov[0] if cov else None)
     if cmd == "create":
-        return {"id": fhir("POST", "Patient", to_fhir(json.loads(a.json)))["id"]}
+        p = json.loads(a.json)
+        pid = fhir("POST", "Patient", to_fhir(p))["id"]
+        if p.get("coverage"):
+            a.id, a.coverage = pid, p["coverage"]
+            remote("coverage", a)
+        return {"id": pid}
     if cmd == "attach":
         with open(a.file, "rb") as f:
             data = base64.b64encode(f.read()).decode()
@@ -113,6 +130,13 @@ def remote(cmd, a):
                "description": "practiceOS note", "content": [{"attachment": {
                    "contentType": "text/plain", "data": base64.b64encode(a.text.encode()).decode()}}]}
         return {"noted": fhir("POST", "DocumentReference", doc)["id"]}
+    if cmd == "coverage":
+        c = a.coverage
+        res = {"resourceType": "Coverage", "status": "active", "beneficiary": {"reference": f"Patient/{a.id}"},
+               "subscriberId": c.get("member_id"),
+               "payor": [{"display": c.get("payer"), **({"identifier": {"value": c["payer_id"]}} if c.get("payer_id") else {})}],
+               **({"class": [{"type": {"coding": [{"code": "group"}]}, "value": c["group"]}]} if c.get("group") else {})}
+        return {"coverage": fhir("POST", "Coverage", res)["id"]}
     if cmd == "appointments":
         day = kit.day(a.date)
         b = fhir("GET", f"Appointment?date={day}&_include=Appointment:patient&_count=200")
@@ -140,10 +164,18 @@ def main():
     sub.add_parser("create").add_argument("json")
     t = sub.add_parser("attach"); t.add_argument("id"); t.add_argument("file"); t.add_argument("--title", default="Document")
     n = sub.add_parser("note"); n.add_argument("id"); n.add_argument("text")
+    cv = sub.add_parser("coverage"); cv.add_argument("id"); cv.add_argument("json")
     sub.add_parser("appointments").add_argument("--date", default="tomorrow")
     a = ap.parse_args()
-    if a.cmd in ("create", "attach", "note"):
+    if a.cmd == "create":
+        p = kit.check(json.loads(a.json), ("first", "last", "dob"), PATIENT_KEYS, "patient")
+        if "coverage" in p:
+            kit.check(p["coverage"], (), COVERAGE_KEYS, "coverage")
+    if a.cmd == "coverage":
+        a.coverage = kit.check(json.loads(a.json), ("payer", "member_id"), COVERAGE_KEYS, "coverage")
+    if a.cmd in ("create", "attach", "note", "coverage"):
         what = {"create": "Create a chart", "attach": f"Attach {getattr(a, 'file', '')} to {getattr(a, 'id', '')}",
+                "coverage": f"Set insurance on {getattr(a, 'id', '')}: {getattr(a, 'json', '')[:80]}",
                 "note": f"Note on {getattr(a, 'id', '')}: {getattr(a, 'text', '')[:80]}"}[a.cmd]
         if not kit.act("referral-intake", what, vars(a), getattr(a, "id", None)):
             return

@@ -136,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             for res in specs.run():
                 meta, body, _ = specs.read(home.path(res["page"]))
                 out.append({**res, "job": meta.get("job"), "body": body.strip()})
+            from . import evals
+            out += [evals.as_page(f) for f in evals.cases()]
             return self.reply(200, out)
         return self.fail(404, "not found")
 
@@ -177,7 +179,11 @@ class Handler(BaseHTTPRequestHandler):
             if r == "/api/specs/approve":
                 if not doc:
                     return self.fail(403, "only the physician approves specs")
-                specs.approve_page(req["page"], me["id"])
+                if str(req["page"]).startswith("evals/"):
+                    from . import evals
+                    evals.approve_case(req["page"], me["id"])
+                else:
+                    specs.approve_page(req["page"], me["id"])
                 return self.reply(200, {"ok": True})
             if r == "/api/setup":
                 if not doc:

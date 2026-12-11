@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-from . import home, mcp
+from . import home, mcp, trust
 
 CUT = 20000  # what the model sees of one result; the session file keeps it whole
 
@@ -48,6 +48,20 @@ def shell_env():
     return env, [v for v in secrets.values() if len(v) >= 6]
 
 
+def as_agent(cmd):
+    """With `agent_user` in config.json, run a command as that OS user: every command the agent can influence
+    (its shell, calendar commands, approved actions) runs there, never with the server's rights."""
+    agent = (home.load_cfg() or {}).get("agent_user")
+    if not agent:
+        return cmd
+    import pwd
+    pw = pwd.getpwnam(agent)
+    return ["setpriv", f"--reuid={pw.pw_uid}", f"--regid={pw.pw_gid}", "--init-groups", *cmd]
+
+
+SERVER_ONLY = ("config.json", "mcp.json")  # settings the server acts on: the agent may read, never write
+
+
 def mask(text, secrets):
     for v in secrets:
         text = text.replace(v, "****")
@@ -68,9 +82,15 @@ def resolve(p):
 def run(name, args):
     """Run one call; returns (content, is_error). Content is a string or a list of blocks."""
     try:
+        if name in ("read", "edit") and trust.protected(resolve(args["path"])):
+            return "records/server/ is the server's: approvals, stages, grades and logins are not yours to read or change", True
+        if name == "edit" and (os.path.realpath(resolve(args["path"])) in [os.path.realpath(home.path(f)) for f in SERVER_ONLY]
+                               or "/.git/" in os.path.realpath(resolve(args["path"])) + "/"):
+            return "config.json, mcp.json and .git are the server's to change; ask the physician", True
         if name == "bash":
             env, secrets = shell_env()
-            p = subprocess.run(args["command"], shell=True, cwd=home.HOME, env=env, capture_output=True,
+            cmd = as_agent(["bash", "-c", args["command"]])
+            p = subprocess.run(cmd, cwd=home.HOME, env=env, capture_output=True,
                                text=True, timeout=args.get("timeout") or 300, errors="replace")
             out = (p.stdout + (("\n[stderr]\n" + p.stderr) if p.stderr.strip() else "")).strip()
             out = mask(out, secrets) + (f"\n[exit {p.returncode}]" if p.returncode else "")

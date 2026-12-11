@@ -334,7 +334,9 @@ def setup():
     doc = out.strip().split("?t=")[-1]
     from practiceos import home, staff
     cfg = home.load_cfg()
-    cfg.update(demo=True, provider="bridge", model="claude (through the bridge)",
+    real = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    cfg.update(demo=True, provider="anthropic" if real else "bridge",
+               model="claude-sonnet-5-5" if real else "claude (through the bridge)", spot_rate=0.3,
                ladder={"watch": {"observed": 25}, "shadow": {"graded": 5, "rate": 0.8},
                        "draft": {"graded": 5, "rate": 0.9}, "window": 6})
     home.save_cfg(cfg)
@@ -557,6 +559,15 @@ def judge(item):
     """(right?, note) for one action of the agent, by this office's rules."""
     s, detail, pid = item["summary"], item.get("detail") or "", item.get("patient")
     job = item["job"]
+    for prefix in ("[spot check, already done] ", "[spot check] ", "[my call] "):
+        s = s.removeprefix(prefix)
+    if s.startswith("Coverage for"):  # a coverage verdict: right when active/inactive matches the payer's truth
+        p = load("emr.json", {}).get("patients", {}).get(pid) or {}
+        cov = p.get("coverage") or {}
+        truth_active = cov.get("payer") in PLANS and not str(cov.get("member_id", "")).startswith("X")
+        said_active = "ACTIVE," in s and "NOT ACTIVE" not in s
+        return said_active == truth_active, ("Their coverage is active." if truth_active else
+                                             "Their coverage is not active: the member id is terminated.")
     if job == "referral-intake" and s.startswith("File referral"):
         try:
             d = json.loads(detail)
@@ -718,14 +729,14 @@ def exam():
 
 def agent_event(day, name):
     """One of practiceOS's calendar jobs, run for real: its model is whoever serves the bridge."""
-    p = subprocess.run([sys.executable, "-m", "practiceos", "calendar", "run", name], capture_output=True, text=True,
+    p = subprocess.run([sys.executable, "-m", "practiceos", "calendar", "run", name], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        cwd=HOME, timeout=3600)
     out = (p.stdout + p.stderr).strip()
     log(day, "agent", event=name, answer=out[-3000:])
     print(f"--- agent: {name} ---\n{out[-1200:]}\n")
 
 
-def play_day(day):
+def play_day(day, end_with_physician=True):
     """A whole day at the clinic, in order. The agent's turns happen where its calendar would run them."""
     arrive(day)
     agent_event(day, "referral-sweep")
@@ -737,7 +748,68 @@ def play_day(day):
     staff_estimates(day)
     grade()
     agent_event(day, "learn-from-corrections")
-    physician(day)
+    if end_with_physician:
+        physician(day)
+
+
+def reactions(day):
+    """What the people in the office would say, unprompted, when something is off. Each is a chat turn."""
+    said = []
+    specs = api("GET", "/api/specs", "dr-rao")
+    est = next((s for s in specs if s["page"].endswith("billing-mind/EstimateMath.md")), None)
+    if day >= 4 and est and est["failed"] and not os.path.exists(os.path.join(STATE, "said-estimate")):
+        open(os.path.join(STATE, "said-estimate"), "w").close()
+        said.append(("dr-rao", "Our estimate spec (specs/billing-mind/EstimateMath.md) fails against our own fee schedule. "
+                     "We have contracted rates for every payer in it, Cigna included. Please fix the spec to match how we "
+                     "estimate, add a cataract evaluation row since that's our most common big estimate, and tell me when it "
+                     "passes so I can approve it."))
+    jobs = {j["job"]: j for j in api("GET", "/api/jobs", "dr-rao")}
+    ri = jobs.get("referral-intake", {})
+    if (ri.get("stage") == "draft" and ri.get("next", {}).get("needs") and any("specs" in n for n in ri["next"]["needs"])
+            and day >= 6 and not os.path.exists(os.path.join(STATE, "said-fixture"))):
+        open(os.path.join(STATE, "said-fixture"), "w").close()
+        said.append(("dr-rao", "Referral intake can't move up until its spec actually runs. Please make the referral "
+                     "decisions (is it urgent; do we call or text first) small functions in the skill's own code, write "
+                     "skills/referral-intake/fixtures.py over them, and turn the spec's examples into a decision table that "
+                     "passes. Tell me when it's ready."))
+    emr = load("emr.json", {})
+    bare = [pid for pid, p in emr.get("patients", {}).items() if not p.get("coverage") and referral_truth_for_pid(pid)]
+    if bare and not os.path.exists(os.path.join(STATE, f"said-coverage-{len(bare)}")):
+        open(os.path.join(STATE, f"said-coverage-{len(bare)}"), "w").close()
+        said.append(("luis", f"Heads up: charts {', '.join(bare)} have no insurance on them, so their eligibility checks fail. "
+                     "The faxes had it. Please find why, fix it so it doesn't happen again, and put the insurance on them."))
+    for who, msg in said:
+        p = subprocess.run([sys.executable, "-m", "practiceos", "--user", who, msg], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           cwd=HOME, timeout=3600)
+        log(day, "chat", who=who, message=msg, answer=(p.stdout + p.stderr)[-3000:])
+        print(f"--- {who} said: {msg[:100]}...\n{(p.stdout + p.stderr)[-1000:]}\n")
+
+
+def evals_run(label, n):
+    for target, name in ((None, "home"), (os.path.join(STATE, "exam"), "exam")):
+        args = [sys.executable, "-m", "practiceos", "evals", "run", "-n", str(n)] + ([target] if target else [])
+        p = subprocess.run(args, capture_output=True, text=True, cwd=HOME, timeout=7200, stdin=subprocess.DEVNULL)
+        with open(os.path.join(STATE, f"evals-{label}-{name}.txt"), "w") as f:
+            f.write(p.stdout + p.stderr)
+        print(f"=== evals {label} {name} ===\n{p.stdout[-2500:]}")
+    log(None, "evals", label=label)
+
+
+def play_all(last=9, n=3):
+    """Everything, in order, with the real model: set up, measure, nine days, measure again."""
+    setup()
+    exam()
+    snapshot(0, "setup done")
+    evals_run("before", n)
+    for day in range(1, last + 1):
+        play_day(day, end_with_physician=day > 2)
+        if day == 2:  # two days of watching, then the agent studies them, then the physician decides
+            agent_event(day, "learn-from-watching")
+            physician(day)
+        reactions(day)
+        snapshot(day, "after reactions")
+    evals_run("after", n)
+    print("ALL DAYS DONE")
 
 
 def main(a):
@@ -746,6 +818,8 @@ def main(a):
         return setup()
     if cmd == "exam":
         return exam()
+    if cmd == "all":
+        return play_all(int(a[1]) if len(a) > 1 else 9, int(a[2]) if len(a) > 2 else 3)
     serve()
     day = int(a[1]) if len(a) > 1 and a[1].isdigit() else None
     if cmd == "arrive":

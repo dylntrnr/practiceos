@@ -57,6 +57,8 @@ Under the hood it is a small harness in the style of [mote](https://github.com/s
 | **Hosted** | Practices that want it to just work | One server runs many practices: `pos host`. See [docs/hosting.md](docs/hosting.md) |
 | **Consulting** | Practices that want it set up for them | Connect the EMR, load the fee schedule, run the observation week, approve the first specs |
 
+Step-by-step install for a clinic manager, including one-server Docker with HTTPS and backups: [docs/install.md](docs/install.md).
+
 ## Self-hosting
 
 ```
@@ -249,6 +251,8 @@ pos staff [add <id> "<Name>" --role physician|staff | remove <id>]
 pos jobs [<job> <stage>]
 pos corrections [--new]
 pos host create|list|serve   many practices on one server
+pos isolate <agent-user>      (root, once) run the agent's commands as another OS user
+pos evals approve <case>      count an eval case the agent wrote (or approve it on the Tests screen)
 pos ["prompt"] [-c] [--session id] [--user id] [-m model] [--tools bash,read]
 pos --json                 {"prompt": "...", "user": "frontdesk"} in, events out
 pos calendar [run]
@@ -262,6 +266,26 @@ pos specs [run [job|page]] | approve <page> | gate <job>
 pos evals [run [job|case] [-n 3] [-m model] [--regressions]] | baseline | report
 ```
 
+## What the agent cannot do
+
+The agent writes its own skills, code and tests. So the things that grant trust live where it cannot write.
+
+- **Its stage, approvals, grades and logins** are kept in `records/server/` (see `practiceos/trust.py`), and only the
+  server writes there. A spec page or eval case that says "approved" is not approved until the physician approves it.
+  The approval is recorded with a hash of what was approved, so a later edit undoes it.
+- **An approved action runs only if the server recorded the approval,** and only once. Setting `POS_APPROVED` in a
+  command does nothing.
+- **Isolation.** With `agent_user` set (`pos isolate pos-agent`, run as root once, or the Docker image), every command
+  the agent can influence runs as a separate OS user. That covers its shell, calendar commands and approved actions.
+  That user cannot write `records/server/`, `config.json`, `mcp.json` or `.git`. The agent's read and edit tools
+  refuse those paths, including through symlinks.
+- **Spot checks.** At "do", 10% of actions (`spot_rate`) go to staff to grade after the fact. If spot-checked accuracy
+  drops under 90% over 10 or more grades, the job drops back to "needs approval" on its own.
+- **Strict inputs.** The skill scripts refuse unknown or missing fields instead of dropping them.
+- **Not covered:** the vendor keys in the agent's shell. With them it could call a vendor directly, outside the
+  ladder. Compare the vendor's own send log with `records/outbox.jsonl`; `docs/compliance/risk-assessment.md`
+  covers this.
+
 ## HIPAA: what this does and does not do
 
 The software helps. It does not make you compliant. You are the covered entity.
@@ -270,7 +294,7 @@ The software helps. It does not make you compliant. You are the covered entity.
   `config.json` has `"baa": true`, which you set after you sign a BAA with your model provider (Anthropic's API,
   AWS Bedrock or Google Vertex all offer them). Demo mode runs without one because its patients are synthetic.
 - **Every vendor in the path needs a BAA:** the model, the fax service, Twilio, the clearinghouse and the EMR.
-- **PHI has two homes, `records/` and `inbox/`.** Both are git-ignored and mode 700. The commit hook refuses to commit
+- **PHI has two homes, `records/` and `inbox/`.** Both are git-ignored and mode 700. The commit step refuses to commit
   them even if someone edits `.gitignore`. Commit messages name files, never prompts.
 - **An audit log.** Every script that touches a chart appends who, what, which chart and when to `records/audit.jsonl`.
 - **Minimum necessary,** in the prompt and in the skills: no diagnosis in a text, and no patient in a skill, the memory or a commit.

@@ -119,8 +119,8 @@ def run_due(make_agent, now=None, only=None):
         output = ""
         if meta.get("run"):
             env, secrets = tools.shell_env()
-            p = subprocess.run(meta["run"], shell=True, cwd=home.HOME, env=env, capture_output=True, text=True,
-                               timeout=900)
+            p = subprocess.run(tools.as_agent(["bash", "-c", meta["run"]]), cwd=home.HOME, env=env, capture_output=True,
+                               text=True, timeout=900)
             output = tools.mask((p.stdout + p.stderr).strip(), secrets)
             if not output:
                 out.append(f"{name}: nothing to do")

@@ -24,5 +24,11 @@ are in `skills/emr/.env`. Otherwise, and in demo mode, it uses the local store `
 - Writes vary by vendor: some take a DocumentReference but not a Patient create. When one is refused, write down
   here what the vendor wants, and change emr.py to do that.
 
+## Tested against
+- HAPI FHIR R4 public test server (https://hapi.fhir.org/baseR4), 2026-12-11, synthetic data: create (Patient and
+  Coverage), find, get (with Coverage), attach and note (DocumentReference), appointments. No token needed there;
+  `FHIR_TOKEN` is optional for open test servers and required by every vendor.
+- `emr.py coverage <id> '<json>'` sets or replaces a chart's insurance (a Coverage resource on FHIR).
+
 ## Vendor notes
 (What I learn about this practice's EMR goes here.)

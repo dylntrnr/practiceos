@@ -26,6 +26,9 @@ for _job in ladder.jobs():
 import shutil  # noqa: E402
 shutil.rmtree(os.path.join(TMP, "specs"))  # the tests start from unapproved specs, not the demo's approved ones
 shutil.copytree(os.path.join(ROOT, "practiceos", "seed", "specs"), os.path.join(TMP, "specs"))
+from practiceos import trust  # noqa: E402
+trust.save("approvals.json", {})  # and no approvals on record either
+open(trust.path("approvals.json") + ".migrated", "w").close()
 ENV = {**os.environ}
 
 
@@ -254,13 +257,10 @@ class TestSpecs(unittest.TestCase):
     def tearDown(self):
         with open(self.page, "w") as f:
             f.write(self.original)
+        trust.save("approvals.json", {})
 
-    def approve_directly(self):  # what `pos specs approve` writes, without its terminal prompt
-        meta, body, _ = self.specs.read(self.page)
-        meta.update(status="approved", approved_by="dr")
-        meta["approved_sha"] = self.specs.digest(meta, body)
-        with open(self.page, "w") as f:
-            f.write(json.dumps(meta) + "\n" + body)
+    def approve_directly(self):  # what `pos specs approve` does, without its terminal prompt
+        self.specs.approve_page(self.page, "dr")
 
     def test_seed_specs_pass_and_gate_needs_approval(self):
         self.assertTrue(all(not r["failed"] for r in self.specs.run()))
@@ -538,6 +538,139 @@ class TestWebAPI(unittest.TestCase):
 def glob_one(pattern):
     import glob
     return sorted(glob.glob(pattern))[-1]
+
+
+class TestTrust(unittest.TestCase):
+    """The agent cannot approve, promote, grade or let itself in."""
+
+    def tearDown(self):
+        trust.save("approvals.json", {})
+        for job in ladder.jobs():
+            ladder.set_stage(job, "do", "test")
+
+    def test_a_page_that_says_approved_is_not(self):
+        from practiceos import specs
+        page = os.path.join(TMP, "specs", "billing-mind", "EstimateMath.md")
+        original = open(page).read()
+        meta, body, _ = specs.read(page)
+        meta.update(status="approved", approved_by="dr-rao", approved_sha=specs.digest(meta, body))
+        try:
+            with open(page, "w") as f:
+                f.write(json.dumps(meta) + "\n" + body)
+            self.assertEqual(specs.run_page(page)["status"], "draft")
+            self.assertFalse(specs.gate("billing-mind")[0])
+        finally:
+            with open(page, "w") as f:
+                f.write(original)
+
+    def test_an_approval_env_var_alone_does_nothing(self):
+        ladder.set_stage("patient-outreach", "draft", "dr")
+        env = {**ENV, "POS_APPROVED": "abc123"}
+        p = subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                            "welcome"], capture_output=True, text=True, env=env)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("no approval on record", p.stderr)
+
+    def test_the_agent_shell_never_gets_the_approval_var(self):
+        from practiceos import tools
+        os.environ["POS_APPROVED"] = "x"
+        try:
+            self.assertNotIn("POS_APPROVED", tools.shell_env()[0])
+        finally:
+            del os.environ["POS_APPROVED"]
+
+    def test_read_and_edit_refuse_the_server_folder(self):
+        from practiceos import tools
+        out, err = tools.run("edit", {"path": "records/server/stages.json", "old": "", "new": "{}"})
+        self.assertTrue(err)
+        os.symlink(trust.path("stages.json"), os.path.join(TMP, "sneaky.json"))
+        try:
+            out, err = tools.run("read", {"path": "sneaky.json"})
+            self.assertTrue(err, "a symlink into records/server must be refused too")
+        finally:
+            os.remove(os.path.join(TMP, "sneaky.json"))
+
+    def test_edit_refuses_server_settings(self):
+        from practiceos import tools
+        for f in ("config.json", "mcp.json"):
+            out, err = tools.run("edit", {"path": f, "old": "", "new": "{}"})
+            self.assertTrue(err, f)
+
+    def test_an_approval_cannot_be_replayed(self):
+        ladder.set_stage("patient-outreach", "draft", "dr")
+        subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                        "welcome"], capture_output=True, env=ENV)
+        item = ladder.pending("queue")[-1]
+        self.assertEqual(ladder.decide(item["id"], True, "maria")[0], "done")
+        p = subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                            "welcome"], capture_output=True, text=True, env={**ENV, "POS_APPROVED": item["id"]})
+        self.assertIn("no approval on record", p.stderr)
+
+    def test_proposals_cannot_mark_themselves_graded(self):
+        ladder.set_stage("patient-outreach", "shadow", "dr")
+        subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                        "welcome"], capture_output=True, env=ENV)
+        item = ladder.pending("shadow")[-1]
+        with open(os.path.join(TMP, "records", "shadow.jsonl"), "a") as f:  # a forged "graded right"
+            f.write(json.dumps({"id": item["id"], "state": "graded", "correct": True}) + "\n")
+        self.assertIn(item["id"], [i["id"] for i in ladder.pending("shadow")])
+        before = ladder.accuracy("patient-outreach")["graded"]
+        self.assertEqual(ladder.accuracy("patient-outreach")["graded"], before)
+
+    @unittest.skipUnless(os.geteuid() == 0 and shutil.which("setpriv"), "needs root and setpriv")
+    def test_isolated_agent_cannot_write_the_server_folder(self):
+        from practiceos import home, tools
+        cfg = home.load_cfg()
+        try:
+            home.save_cfg({**cfg, "agent_user": "nobody"})
+            os.chmod(TMP, 0o755)
+            out, err = tools.run("bash", {"command": f"echo forged > {trust.path('stages.json')}; id -un"})
+            self.assertIn("Permission denied", out)
+            self.assertIn("nobody", out)
+            self.assertNotIn("forged", open(trust.path("stages.json")).read())
+        finally:
+            home.save_cfg(cfg)
+
+
+class TestSpotChecks(unittest.TestCase):
+    def tearDown(self):
+        from practiceos import home
+        cfg = home.load_cfg()
+        cfg.pop("spot_rate", None)
+        home.save_cfg(cfg)
+        for job in ladder.jobs():
+            ladder.set_stage(job, "do", "test")
+
+    def test_spot_checks_grade_autonomous_work_and_can_demote(self):
+        from practiceos import home, specs
+        home.save_cfg({**home.load_cfg(), "spot_rate": 1.0, "ladder": {"do": {"graded": 3, "rate": 0.9}}})
+        specs.approve_page(os.path.join(TMP, "specs", "patient-outreach", "WhenWeMayText.md"), "dr")
+        ladder.set_stage("patient-outreach", "do", "dr")
+        n = len(open(os.path.join(TMP, "records", "outbox.jsonl")).readlines())
+        for _ in range(3):
+            subprocess.run([sys.executable, os.path.join(TMP, "skills/patient-outreach/message.py"), "send", "P1001",
+                            "welcome"], capture_output=True, env=ENV)
+        self.assertEqual(len(open(os.path.join(TMP, "records", "outbox.jsonl")).readlines()), n + 3, "done for real")
+        spots = [i for i in ladder.pending("shadow") if i["summary"].startswith("[spot check")]
+        self.assertEqual(len(spots), 3)
+        for it in spots:
+            ladder.grade(it["id"], False, "maya", "wrong for this patient")
+        ok, why = ladder.may_run("patient-outreach")
+        self.assertEqual(ladder.stage("patient-outreach"), "draft")
+        self.assertIn("spot checks", why)
+        trust.save("approvals.json", {})
+
+
+class TestStrictInput(unittest.TestCase):
+    def test_emr_create_refuses_unknown_and_missing_fields(self):
+        p = subprocess.run([sys.executable, os.path.join(TMP, "skills/emr/emr.py"), "create",
+                            json.dumps({"first": "A", "last": "B", "dob": "1990-01-01", "insurance": "Aetna"})],
+                           capture_output=True, text=True, env=ENV)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("insurance", p.stderr)
+        p = subprocess.run([sys.executable, os.path.join(TMP, "skills/emr/emr.py"), "create", json.dumps({"first": "A"})],
+                           capture_output=True, text=True, env=ENV)
+        self.assertIn("last", p.stderr)
 
 
 if __name__ == "__main__":

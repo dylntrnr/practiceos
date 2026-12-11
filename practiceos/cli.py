@@ -209,6 +209,9 @@ def main(argv=None):
         results = specs.run(target)
         print(specs.report(results))
         raise SystemExit(1 if any(r["failed"] for r in results) else 0)
+    if cmd == "isolate":
+        from . import trust
+        return print(trust.isolate(args[1] if len(args) > 1 else "pos-agent"))
     if cmd == "jobs":
         from . import ladder
         if len(args) == 3:
@@ -241,6 +244,11 @@ def main(argv=None):
     if cmd == "evals":
         from . import evals
         sub = args[1] if len(args) > 1 else "report"
+        if sub == "approve":
+            if not sys.stdin.isatty():
+                raise SystemExit("approving an eval case needs a person: at a terminal, or the Tests screen")
+            evals.approve_case(args[2], os.environ.get("POS_USER") or getpass.getuser())
+            return print(f"approved {args[2]}")
         if sub == "baseline":
             b = evals.baseline(set_from_latest=True)
             return print(f"baseline: the run of {b['at']} ({len(b['cases'])} cases, model {b['model']})")

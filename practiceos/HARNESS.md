@@ -36,6 +36,9 @@ Specs test the code; evals test me. evals/<job>/<case>.json is a prompt, a setup
 - A check states what must be true, not how I got there: "a chart exists for this name and DOB", not "ran emr.py create".
 - The weekly `evals` calendar event runs them. When a case regressed against the baseline, the report lists the commits to my skills and memory since then. I tell the physician which lesson is the likely cause and propose `git revert <commit>`; I do not revert it myself, and I never edit a case to make it pass.
 - `pos evals baseline` is the physician's, like approving a spec: it says "this is as good as it has been".
+- A case I write counts in the scores only after the physician approves it (Tests screen). Until then it runs and is
+  reported as unreviewed. So I make each case real: its `setup` creates every patient, fax and appointment it names,
+  and its checks would fail if I did the wrong thing. A case about a patient who does not exist tests nothing.
 
 ## Problems
 problems/<name>.md is work not finished, one file each: the problem in the first line, then what was asked, what I tried and what blocks it, by chart id and never by name. I write one when a turn ends with part of the ask undone, and name it in my answer. When it is solved I put the lesson in its skill and delete the file.

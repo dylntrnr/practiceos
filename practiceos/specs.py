@@ -52,10 +52,31 @@ def digest(meta, body):
     return hashlib.sha256((json.dumps(keep, sort_keys=True) + body.strip()).encode()).hexdigest()[:16]
 
 
-def status(meta, body):
-    if meta.get("status") == "approved":
-        return "approved" if meta.get("approved_sha") == digest(meta, body) else "changed since approval"
-    return meta.get("status", "draft")
+def status(meta, body, page=None):
+    """approved | changed since approval | draft. Approval is the server's record (records/server/approvals.json),
+    never the page's own words: a page can say status: approved and still be a draft."""
+    from . import trust
+    sha = digest(meta, body)
+    if page:
+        key = "spec:" + page
+        a = trust.approvals().get(key)
+        if a is None and not os.path.exists(trust.path("approvals.json") + ".migrated"):
+            _migrate()
+            a = trust.approvals().get(key)
+        if a:
+            return "approved" if a["sha"] == sha else "changed since approval"
+        return "draft"
+    return "approved" if meta.get("status") == "approved" and meta.get("approved_sha") == sha else "draft"
+
+
+def _migrate():
+    """Once: approvals written into pages before the server kept them become the server's record."""
+    from . import trust
+    for p in pages():
+        meta, body, _ = read(p)
+        if meta.get("status") == "approved" and meta.get("approved_sha") == digest(meta, body):
+            trust.approve("spec:" + os.path.relpath(p, home.HOME), digest(meta, body), meta.get("approved_by", "?"))
+    open(trust.path("approvals.json") + ".migrated", "w").close()
 
 
 def tables(body):
@@ -117,7 +138,7 @@ def run_page(path):
     """Returns {"page", "status", "passed", "failed", "errors": [lines]}."""
     meta, body, _ = read(path)
     rel = os.path.relpath(path, home.HOME)
-    res = {"page": rel, "status": status(meta, body), "passed": 0, "failed": 0, "errors": []}
+    res = {"page": rel, "status": status(meta, body, rel), "passed": 0, "failed": 0, "errors": []}
     job = meta.get("job") or os.path.basename(os.path.dirname(path))
     for name, cols, rows in tables(body):
         try:
@@ -185,6 +206,8 @@ def approve_page(page, by):
     meta["approved_sha"] = digest(meta, body)
     with open(path, "w") as f:
         f.write(json.dumps(meta, indent=2) + "\n" + body.lstrip("\n"))
+    from . import trust
+    trust.approve("spec:" + os.path.relpath(path, home.HOME), digest(meta, body), by)
     from .agent import commit
     commit(f"spec {os.path.relpath(path, home.HOME)} approved by {by}")
 

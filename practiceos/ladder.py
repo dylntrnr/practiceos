@@ -8,18 +8,23 @@
     do      it acts alone, while the job's approved specs pass. If they stop passing, the job drops back
             to draft by itself.
 
-Moving up is the physician's call, made when the numbers say it is ready. jobs.json (in git) holds each job's
-stage. records/ holds the predictions, the queue and the grades.
+Moving up is the physician's call, made when the numbers say it is ready. jobs.json (in git) holds what each job
+is; its stage, the approvals, the grades and the decisions live in records/server/ (trust.py), which only the
+server writes. The agent's own records/ files hold just the items it proposed.
+
+At `do`, a share of actions (`spot_rate` in config, default 10%) also goes to staff to grade after the fact. If
+the spot-checked accuracy falls under the bar, the job drops back to draft by itself.
 """
 import datetime
 import json
 import os
+import random
 import shlex
 import subprocess
 import sys
 import uuid
 
-from . import home
+from . import home, trust
 
 STAGES = ["watch", "shadow", "draft", "do"]
 NAMES = {"watch": "Learning", "shadow": "Practicing", "draft": "Needs approval", "do": "Doing it"}
@@ -35,15 +40,24 @@ def now():
 
 
 def jobs():
+    """What each job is (jobs.json), with its stage from the server's own record."""
     try:
         with open(JOBS) as f:
-            return json.load(f)
+            js = json.load(f)
     except (FileNotFoundError, ValueError):
         return {}
+    st = trust.stages()
+    for k, v in js.items():
+        v.update(st.get(k, {"stage": "watch", "since": ""}))
+    return js
 
 
 def stage(job):
     return jobs().get(job, {}).get("stage", "watch")
+
+
+def cfg_ladder():
+    return (home.load_cfg() or {}).get("ladder", {})
 
 
 def set_stage(job, to, by):
@@ -53,20 +67,13 @@ def set_stage(job, to, by):
     if job not in js:
         raise KeyError(f"no job {job!r} in jobs.json")
     was = js[job].get("stage", "watch")
-    js[job].update(stage=to, since=now())
-    with open(JOBS, "w") as f:
-        json.dump(js, f, indent=2)
-        f.write("\n")
+    trust.set_stage(job, to)
     log({"at": now(), "job": job, "from": was, "to": to, "by": by})
-    from .agent import commit
-    commit(f"stage {job}: {was} -> {to} by {by}")
-    return js[job]
+    return {**js[job], **trust.stages()[job]}
 
 
 def log(rec):
-    os.makedirs(home.RECORDS, exist_ok=True)
-    with open(os.path.join(home.RECORDS, "ladder.jsonl"), "a") as f:
-        f.write(json.dumps(rec) + "\n")
+    trust.append("ladder.jsonl", rec)
 
 
 # ---------- items: shadow predictions and queued drafts, one JSONL each ----------
@@ -76,13 +83,19 @@ def _file(kind):
 
 
 def items(kind):
-    """Each item with its latest state (an item is appended again when it is graded or decided)."""
+    """Each proposed item with its latest state. The agent's file says only what it proposed: the first record
+    of each id, with no say in its state; grades and decisions come from the server's record."""
     out = {}
     if os.path.exists(_file(kind)):
         with open(_file(kind)) as f:
             for line in f:
                 rec = json.loads(line)
-                out[rec["id"]] = {**out.get(rec["id"], {}), **rec}
+                if rec.get("id") and rec["id"] not in out and "summary" in rec:
+                    out[rec["id"]] = {**{k: v for k, v in rec.items() if k not in ("state", "correct", "by")},
+                                      "state": "open"}
+    for d in trust.lines("decisions.jsonl"):
+        if d.get("kind") == kind and d.get("id") in out:
+            out[d["id"]].update({k: v for k, v in d.items() if k != "kind"})
     return list(out.values())
 
 
@@ -101,9 +114,20 @@ def act(job, summary, detail="", patient=None):
     prediction (shadow) or queued for approval (draft) instead, and the script must stop."""
     approved = os.environ.get("POS_APPROVED")
     if approved:
+        # the proof is the server's record of the approval, which the agent cannot write; replaying an action
+        # already done is refused because its last state is then "done", not "approved"
+        ok = [d for d in trust.lines("decisions.jsonl") if d.get("id") == approved and d.get("kind") == "queue"]
+        if not ok or ok[-1].get("state") != "approved":
+            raise SystemExit(f"no approval on record for {approved}: nothing was done")
         return True
     st = stage(job)
     if st == "do":
+        rate = (home.load_cfg() or {}).get("spot_rate", 0.1)
+        if random.random() < rate:  # done now, and also shown to staff to grade after the fact
+            _append("shadow", {"id": uuid.uuid4().hex[:10], "job": job, "stage": "do", "at": now(),
+                               "summary": "[spot check, already done] " + summary,
+                               "detail": detail if isinstance(detail, str) else json.dumps(detail, indent=1),
+                               "patient": patient})
         return True
     if st == "watch":
         raise SystemExit(f"{job} is still at the watch stage: practiceOS learns this job and does not do it yet. "
@@ -120,12 +144,35 @@ def act(job, summary, detail="", patient=None):
     return False
 
 
+def verdict(job, summary, detail="", patient=None):
+    """A judgement that changes nothing by itself (a coverage verdict, an estimate figure) but that staff should
+    be able to grade: at shadow and draft it is shown to grade; at do it is spot-checked like an action."""
+    st = stage(job)
+    if st == "watch":
+        return
+    rate = 1.0 if st in ("shadow", "draft") else (home.load_cfg() or {}).get("spot_rate", 0.1)
+    if random.random() < rate:
+        _append("shadow", {"id": uuid.uuid4().hex[:10], "job": job, "stage": st, "at": now(),
+                           "summary": ("[spot check] " if st == "do" else "[my call] ") + summary,
+                           "detail": detail if isinstance(detail, str) else json.dumps(detail, indent=1),
+                           "patient": patient})
+
+
+def _uid(user):
+    import pwd
+    try:
+        return pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return None
+
+
 def grade(item_id, correct, by, note=""):
-    """A person says whether a shadow prediction was right."""
+    """A person says whether a prediction (or a spot-checked action) was right."""
     it = next((i for i in items("shadow") if i["id"] == item_id), None)
-    if not it:
+    if not it or it.get("state") != "open":
         raise KeyError(item_id)
-    _append("shadow", {"id": item_id, "state": "graded", "correct": bool(correct), "by": by, "note": note, "graded_at": now()})
+    trust.append("decisions.jsonl", {"kind": "shadow", "id": item_id, "state": "graded", "correct": bool(correct),
+                                     "by": by, "note": note, "graded_at": now()})
     _grade(it, correct, by, note)
 
 
@@ -136,23 +183,27 @@ def decide(item_id, approve, by, note=""):
         raise KeyError(item_id)
     result = ""
     if approve:
+        trust.append("decisions.jsonl", {"kind": "queue", "id": item_id, "state": "approved", "by": by, "at": now()})
         env = {**os.environ, "POS_APPROVED": item_id, "POS_USER": by}
         from .tools import shell_env
         env.update({k: v for k, v in shell_env()[0].items() if k not in env})
-        p = subprocess.run(it["argv"], cwd=it.get("cwd") or home.HOME, env=env, capture_output=True, text=True, timeout=300)
+        from .tools import as_agent  # the approved command runs with the agent's rights, never the server's
+        p = subprocess.run(as_agent(it["argv"]), cwd=it.get("cwd") or home.HOME, env=env, capture_output=True, text=True,
+                           timeout=300)
         result = (p.stdout + p.stderr).strip()[-1500:]
         state = "done" if p.returncode == 0 else "failed"
     else:
         state = "rejected"
-    _append("queue", {"id": item_id, "state": state, "by": by, "note": note, "result": result, "decided_at": now()})
+    trust.append("decisions.jsonl", {"kind": "queue", "id": item_id, "state": state, "by": by, "note": note,
+                                     "result": result, "decided_at": now()})
     if state != "failed":
         _grade(it, approve, by, note)
     return state, result
 
 
 def _grade(it, correct, by, note):
-    _append("grades", {"id": it["id"], "job": it["job"], "stage": it["stage"], "correct": bool(correct),
-                       "by": by, "at": now()})
+    trust.append("grades.jsonl", {"id": it["id"], "job": it["job"], "stage": it["stage"], "correct": bool(correct),
+                                  "by": by, "at": now()})
     if not correct and note:
         _append("corrections", {"id": it["id"], "job": it["job"], "stage": it["stage"], "at": now(), "by": by,
                                 "summary": it["summary"], "detail": it.get("detail", "")[:3000], "note": note})
@@ -163,8 +214,8 @@ def accuracy(job, st=None):
     j = jobs().get(job, {})
     st = st or j.get("stage", "watch")
     since = j.get("since", "")
-    window = ((home.load_cfg() or {}).get("ladder", {})).get("window", 50)  # the most recent grades count
-    gs = [g for g in items("grades") if g["job"] == job and g["stage"] == st and g["at"] >= since][-window:]
+    window = cfg_ladder().get("window", 50)  # the most recent grades count
+    gs = [g for g in trust.lines("grades.jsonl") if g["job"] == job and g["stage"] == st and g["at"] >= since][-window:]
     right = sum(g["correct"] for g in gs)
     return {"graded": len(gs), "correct": right, "rate": round(right / len(gs), 3) if gs else None}
 
@@ -223,6 +274,10 @@ def may_run(job):
         if not ok:
             set_stage(job, "draft", "practiceOS (specs stopped passing)")
             return True, f"{job} dropped to draft: {why}"
+        acc, want = accuracy(job), {"graded": 10, "rate": 0.9, **cfg_ladder().get("do", {})}
+        if acc["graded"] >= want["graded"] and acc["rate"] < want["rate"]:
+            set_stage(job, "draft", "practiceOS (spot checks fell under the bar)")
+            return True, f"{job} dropped to draft: spot checks {acc['correct']} of {acc['graded']} right"
     return True, f"{job} at {st}"
 
 

@@ -173,6 +173,48 @@ def cases(target=None):
     return sorted(glob.glob(os.path.join(root, "**", "*.json"), recursive=True))
 
 
+def case_key(case_file):
+    return "eval:" + os.path.relpath(case_file, home.HOME)
+
+
+def case_sha(case_file):
+    import hashlib
+    with open(case_file, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
+def reviewed(case_file):
+    """A case counts once a person approved it as it stands, or when it is a seed case, unchanged."""
+    from . import trust
+    if trust.approved(case_key(case_file), case_sha(case_file)):
+        return True
+    rel = os.path.relpath(case_file, DIR)
+    seed = os.path.join(home.SRC, "seed", "evals", rel)
+    return os.path.exists(seed) and open(seed, "rb").read() == open(case_file, "rb").read()
+
+
+def approve_case(case_file, by):
+    from . import trust
+    path = case_file if os.path.isabs(case_file) else home.path(case_file)
+    if not os.path.realpath(path).startswith(os.path.realpath(DIR) + os.sep):
+        raise ValueError("not an eval case")
+    trust.approve(case_key(path), case_sha(path), by)
+
+
+def as_page(case_file):
+    """An eval case as a page the web app's Tests screen can show and the physician can approve."""
+    with open(case_file) as f:
+        c = json.load(f)
+    rel = os.path.relpath(case_file, home.HOME)
+    checks = "\n".join(f"- `{json.dumps(ch)}`" for ch in c.get("checks", []))
+    body = (f"# Eval case: {os.path.relpath(case_file, DIR)[:-5]}\n\n{c.get('about', '')}\n\n"
+            f"**What I am asked:**\n\n```\n{c.get('prompt', '')[:2000]}\n```\n\n**What must be true after:**\n\n{checks}\n\n"
+            "An eval measures my judgement. It counts in my scores only once you approve it.")
+    return {"page": rel, "job": os.path.relpath(case_file, DIR).split(os.sep)[0],
+            "status": "approved" if reviewed(case_file) else "draft", "passed": 0, "failed": 0, "errors": [],
+            "body": body, "kind": "eval"}
+
+
 def make_home(case, dest, model=None):
     """A throwaway home: this home's skills and memory, the demo practice, the case's files."""
     os.makedirs(dest)
@@ -195,10 +237,10 @@ def make_home(case, dest, model=None):
     if os.path.exists(jp):
         with open(jp) as f:
             js = json.load(f)
-        for j in js.values():
-            j["stage"] = case.get("setup", {}).get("stage", "do")
-        with open(jp, "w") as f:
-            json.dump(js, f)
+        st = case.get("setup", {}).get("stage", "do")
+        os.makedirs(os.path.join(dest, "records", "server"), exist_ok=True)
+        with open(os.path.join(dest, "records", "server", "stages.json"), "w") as f:
+            json.dump({k: {"stage": st, "since": ""} for k in js}, f)
     setup = case.get("setup", {})
     if not setup.get("demo_fax"):
         os.remove(os.path.join(dest, "inbox", "fax", "referral-0001.txt"))
@@ -250,8 +292,9 @@ def run(target=None, trials=3, model=None, workers=4):
     with ThreadPoolExecutor(max_workers=workers) as pool:
         got = list(pool.map(lambda j: one(j[0], j[1], stamp, model), jobs))
     out = {"at": stamp, "model": model or (home.load_cfg() or {}).get("model"), "commit": head(), "trials": trials, "cases": {}}
+    by_id = {os.path.relpath(f, DIR)[:-5]: f for f in files}
     for cid, res in got:
-        c = out["cases"].setdefault(cid, {"runs": []})
+        c = out["cases"].setdefault(cid, {"runs": [], "reviewed": reviewed(by_id[cid]) if cid in by_id else True})
         c["runs"].append(res)
     for c in out["cases"].values():
         runs = c["runs"]
@@ -302,14 +345,19 @@ def report(res, only_regressions=False):
         mark = "ok  " if c["pass_rate"] == 1 else ("FAIL" if c["pass_rate"] == 0 else "FLAKY")
         if only_regressions and cid not in regressed:
             continue
-        lines.append(f"{mark:5} {cid}  {c['pass_rate']:.0%} of {len(c['runs'])}{delta}  ~{c['tokens']:,} tokens, {c['calls']} calls")
+        tag = "" if c.get("reviewed", True) else "  (unreviewed: not counted)"
+        lines.append(f"{mark:5} {cid}  {c['pass_rate']:.0%} of {len(c['runs'])}{delta}  ~{c['tokens']:,} tokens, {c['calls']} calls{tag}")
         fails = [ch["why"] for r in c["runs"] for ch in r["checks"] if not ch["ok"]] + [r["error"] for r in c["runs"] if r.get("error")]
         for why in sorted(set(fails))[:4]:
             lines.append(f"        ✗ {why}")
     if only_regressions and not regressed:
         return ""
-    total = sum(c["pass_rate"] for c in res["cases"].values()) / max(1, len(res["cases"]))
-    lines.append(f"\n{len(res['cases'])} cases, mean pass rate {total:.0%}, model {res['model']}, home at {res.get('commit') or 'no git'}")
+    counted = [c for c in res["cases"].values() if c.get("reviewed", True)]
+    total = sum(c["pass_rate"] for c in counted) / max(1, len(counted))
+    waiting = len(res["cases"]) - len(counted)
+    lines.append(f"\n{len(counted)} reviewed cases, mean pass rate {total:.0%}, model {res['model']}, home at "
+                 f"{res.get('commit') or 'no git'}" + (f". {waiting} unreviewed (the physician approves them on the Tests screen)"
+                                                        if waiting else ""))
     if regressed and base and base.get("commit") and res.get("commit"):
         log = subprocess.run(["git", "-C", home.HOME, "log", "--oneline", f"{base['commit']}..{res['commit']}", "--",
                               "skills", "BODY.md", "SOUL.md", "users"], capture_output=True, text=True).stdout.strip()

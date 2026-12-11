@@ -14,23 +14,31 @@ import secrets
 
 from . import home
 
-FILE = os.path.join(home.RECORDS, "staff.json")
+OLD = os.path.join(home.RECORDS, "staff.json")  # before records/server/ existed
+
+
+def _file():
+    from . import trust
+    f = trust.path("staff.json")
+    if not os.path.exists(f) and os.path.exists(OLD):
+        os.replace(OLD, f)
+    return f
 ROLES = ("physician", "staff")
 
 
 def _load():
     try:
-        with open(FILE) as f:
+        with open(_file()) as f:
             return json.load(f)
     except (FileNotFoundError, ValueError):
         return {}
 
 
 def _save(d):
-    os.makedirs(home.RECORDS, mode=0o700, exist_ok=True)
-    with open(FILE, "w") as f:
-        json.dump(d, f, indent=1)
-    os.chmod(FILE, 0o600)
+    f = _file()
+    with open(f, "w") as fh:
+        json.dump(d, fh, indent=1)
+    os.chmod(f, 0o600)
 
 
 def _hash(token):

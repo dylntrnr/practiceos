@@ -79,6 +79,26 @@ def act(job, summary, detail="", patient=None):
     return ladder.act(job, summary, detail, patient)
 
 
+def check(obj, required=(), allowed=None, what="input"):
+    """Refuse input with missing or unknown fields, so nothing is ever dropped without a word."""
+    if not isinstance(obj, dict):
+        raise SystemExit(f"{what} must be a JSON object")
+    missing = [k for k in required if obj.get(k) in (None, "")]
+    unknown = sorted(set(obj) - set(allowed)) if allowed is not None else []
+    if missing or unknown:
+        raise SystemExit(f"{what}: " + "; ".join(filter(None, [
+            f"missing {', '.join(missing)}" if missing else "",
+            f"unknown {', '.join(unknown)} (allowed: {', '.join(sorted(allowed))})" if unknown else ""])) +
+            ". Nothing was written.")
+    return obj
+
+
+def verdict(job, summary, detail="", patient=None):
+    """A judgement for staff to grade, with no side effect of its own (see ladder.verdict)."""
+    from . import ladder
+    ladder.verdict(job, summary, detail, patient)
+
+
 def need(*names):
     missing = [n for n in names if not os.environ.get(n)]
     if missing:
