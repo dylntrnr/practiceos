@@ -5,7 +5,8 @@
   message.py sms <patient> "<text>"                a text written for this case
   message.py call <patient> "<what to say>"        a voice call that reads the text aloud
   message.py replies                               new texts from patients since the last look; STOP opts out
-  message.py followups [--hours 24]                referrals texted that long ago with no reply: call them
+  message.py followups [--hours 24]                referrals never contacted yet, and those texted that long ago
+                                                   with no reply
 
 It refuses: a patient who opted out, a chart with no mobile number, and any time outside quiet hours.
 """
@@ -160,7 +161,10 @@ def replies():
 def followups(hours):
     now = datetime.datetime.now()
     for r in kit.load("referrals.json", []):
-        if r["status"] == "contacted" and r.get("contacted"):
+        if r["status"] == "new":  # filed, never contacted: needs its first text or call
+            print(json.dumps({"patient": r["patient"], "status": "new, never contacted", "received": r.get("received"),
+                              "urgency": r["urgency"], "from": r.get("from")}))
+        elif r["status"] == "contacted" and r.get("contacted"):
             if now - datetime.datetime.fromisoformat(r["contacted"]) >= datetime.timedelta(hours=hours):
                 print(json.dumps({"patient": r["patient"], "texted": r["contacted"], "urgency": r["urgency"]}))
 

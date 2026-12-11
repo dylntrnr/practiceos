@@ -17,4 +17,4 @@ build-backend = "setuptools.build_meta"
 packages = ["practiceos"]
 
 [tool.setuptools.package-data]
-practiceos = ["*.md", "seed/**/*", "seed/**/.*"]
+practiceos = ["*.md", "bin/*", "web/*", "seed/**/*", "seed/**/.*"]

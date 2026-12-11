@@ -204,13 +204,13 @@ class TestHarness(unittest.TestCase):
             if os.path.isfile(os.path.join(TMP, "inbox", "fax", f)):
                 os.remove(os.path.join(TMP, "inbox", "fax", f))
         when = datetime.datetime(2026, 12, 13, 3, 1)  # Sunday night: only the sweeps are due
-        ladder.set_stage("patient-outreach", "watch", "dr")
+        ladder.set_stage("referral-intake", "watch", "dr")
         try:
             self.assertIn("referral-sweep: gated", calendar.run_due(boom, now=when))
-            ladder.set_stage("patient-outreach", "shadow", "dr")
+            ladder.set_stage("referral-intake", "shadow", "dr")
             self.assertIn("referral-sweep: nothing to do", calendar.run_due(boom, now=when))
         finally:
-            ladder.set_stage("patient-outreach", "do", "test")
+            ladder.set_stage("referral-intake", "do", "test")
 
     def test_recall_never_searches_phi(self):
         self.assertIn("nothing found", recall.search(["Delgado"]))

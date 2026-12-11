@@ -35,7 +35,12 @@ def post(url, headers, body, retries=3):
             raise ModelError(f"cannot reach {url}: {e}") from None
 
 
+current_session = None  # the agent sets this before each call, so a bridge can tell conversations apart
+
+
 def call(cfg, system, messages, tools):
+    if cfg["provider"] == "bridge":
+        return bridge(cfg, system, messages, tools)
     if cfg["provider"] == "openai":
         return openai(cfg, system, messages, tools)
     return anthropic(cfg, system, messages, tools)
@@ -108,3 +113,28 @@ def openai(cfg, system, messages, tools):
     stop = "tool_use" if msg.get("tool_calls") else ("max_tokens" if choice.get("finish_reason") == "length" else "end")
     return {"content": content, "stop": stop, "usage": {"in": u.get("prompt_tokens", 0), "cached": 0,
                                                        "out": u.get("completion_tokens", 0)}}
+
+
+def bridge(cfg, system, messages, tools, timeout=1800):
+    """Any model that can read a file and write one: the request goes to $POS_BRIDGE/req-*.json and the
+    reply is read from the matching resp-*.json, in the same shape as an Anthropic reply. sim/bridge.py
+    serves it; anything else that speaks the same files can too."""
+    d = os.environ.get("POS_BRIDGE")
+    if not d:
+        raise ModelError("provider is bridge but POS_BRIDGE is not set")
+    sid = current_session or "nosession"
+    rid = f"{sid}-{len(messages):04d}-{os.urandom(3).hex()}"
+    tmp = os.path.join(d, f".req-{rid}.json")
+    with open(tmp, "w") as f:
+        json.dump({"id": rid, "session": sid, "system": system, "tools": tools, "messages": messages}, f)
+    os.replace(tmp, os.path.join(d, f"req-{rid}.json"))
+    resp = os.path.join(d, f"resp-{rid}.json")
+    end = time.time() + timeout
+    while time.time() < end:
+        if os.path.exists(resp):
+            with open(resp) as f:
+                r = json.load(f)
+            os.remove(resp)
+            return r
+        time.sleep(0.3)
+    raise ModelError(f"no reply from the bridge in {timeout}s")

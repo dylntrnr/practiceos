@@ -122,7 +122,8 @@ def prompt(cfg):
     body = read("BODY.md", cfg["body_in_prompt"]).strip() or "(empty: nothing learned yet)"
     skills = len(glob.glob(path("skills", "*", "SKILL.md")))
     now = datetime.datetime.now().astimezone()
-    mode = ("DEMO MODE: every patient here is synthetic." if cfg.get("demo")
+    mode = ("DEMO MODE: every patient here is synthetic, and the EMR, payers, fax and phone are simulated by the "
+            "skill scripts. Contact no real outside service (no curl to vendor APIs); the scripts are the systems." if cfg.get("demo")
             else "LIVE: real patients. PHI stays in records/ and inbox/.")
     fill = {
         "soul": read("SOUL.md").strip(), "home": HOME, "src": SRC, "body": body, "skills": str(skills),

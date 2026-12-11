@@ -1,0 +1,3 @@
+#!/bin/sh
+# `pos` for the agent's shell, whether or not practiceOS is installed
+exec python3 -m practiceos "$@"

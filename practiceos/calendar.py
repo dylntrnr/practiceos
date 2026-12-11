@@ -96,12 +96,15 @@ def show():
     return "\n".join(lines) or "no events in calendar/"
 
 
-def run_due(make_agent, now=None):
+def run_due(make_agent, now=None, only=None):
+    """Run the events that are due, or with `only`, that one event now, whether due or not."""
     now = now or datetime.datetime.now()
     st, out = state(), []
     for name, meta, body in events():
         last = datetime.datetime.fromisoformat(st[name]) if name in st else None
-        if not due(meta["when"], last, now):
+        if only and name != only:
+            continue
+        if not only and not due(meta["when"], last, now):
             continue
         if meta.get("gate"):
             from . import ladder

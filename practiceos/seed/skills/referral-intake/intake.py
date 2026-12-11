@@ -54,6 +54,12 @@ def text(fax):
 
 def file(fax, data):
     d = json.loads(data)
+    if "coverage" in d and "coverage" not in d.get("patient", {}):  # a common slip: coverage beside the patient
+        d.setdefault("patient", {})["coverage"] = d.pop("coverage")
+    extra = set(d) - {"patient", "referral"}
+    if extra:
+        raise SystemExit(f"unknown keys {sorted(extra)}: the json is {{\"patient\": {{..., \"coverage\": {{...}}}}, "
+                         "\"referral\": {...}}. Nothing was filed.")
     pt, ref = d["patient"], d.get("referral", {})
     for k in ("first", "last", "dob"):
         if not pt.get(k):

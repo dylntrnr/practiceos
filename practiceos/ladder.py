@@ -159,11 +159,12 @@ def _grade(it, correct, by, note):
 
 
 def accuracy(job, st=None):
-    """Grades of this job in its current stage, since it entered that stage."""
+    """The latest grades (`window` in config, default 50) of this job in its current stage, since it entered it."""
     j = jobs().get(job, {})
     st = st or j.get("stage", "watch")
     since = j.get("since", "")
-    gs = [g for g in items("grades") if g["job"] == job and g["stage"] == st and g["at"] >= since]
+    window = ((home.load_cfg() or {}).get("ladder", {})).get("window", 50)  # the most recent grades count
+    gs = [g for g in items("grades") if g["job"] == job and g["stage"] == st and g["at"] >= since][-window:]
     right = sum(g["correct"] for g in gs)
     return {"graded": len(gs), "correct": right, "rate": round(right / len(gs), 3) if gs else None}
 
@@ -192,13 +193,12 @@ def next_step(job):
     to, needs = STAGES[i + 1], []
     if st == "watch":
         n = observed(job, 30)
-        if n < 200:
-            needs.append(f"See staff do it more: {n} actions observed in 30 days; 200 is a good start")
-        from . import specs
-        if not [p for p in specs.run(job) if p["status"] != "draft" or p["passed"]]:
-            needs.append("Draft specs for this job (examples of how it should be done)")
+        want = ((home.load_cfg() or {}).get("ladder", {}).get("watch", {})).get("observed", 200)
+        if n < want:
+            needs.append(f"See staff do it more: {n} actions observed in 30 days; {want} is a good start")
     else:
-        acc, want = accuracy(job), NEEDS.get(st, {})
+        acc = accuracy(job)
+        want = {**NEEDS.get(st, {}), **((home.load_cfg() or {}).get("ladder", {}).get(st, {}))}
         if acc["graded"] < want.get("graded", 0):
             needs.append(f"{want['graded'] - acc['graded']} more graded {'predictions' if st == 'shadow' else 'approvals'}"
                          f" ({acc['graded']} of {want['graded']})")

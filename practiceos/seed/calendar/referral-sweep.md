@@ -1,6 +1,6 @@
 ---
 when: every 15m
-gate: patient-outreach
+gate: referral-intake
 run: python3 skills/referral-intake/intake.py new
 ---
 New faxes arrived (paths below). Follow skills/referral-intake/SKILL.md for each: read, decide, file, welcome

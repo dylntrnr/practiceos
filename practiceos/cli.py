@@ -165,7 +165,8 @@ def main(argv=None):
         return serve(int(args[1]) if len(args) > 1 else 8740, host)
     if cmd == "calendar":
         if args[1:2] == ["run"]:
-            out = calendar.run_due(lambda: make_agent(cfg, user="calendar"))
+            only = args[2] if len(args) > 2 else None
+            out = calendar.run_due(lambda: make_agent(cfg, user="calendar"), only=only)
             return print(out) if out else None
         return print(calendar.show())
     if cmd == "git":

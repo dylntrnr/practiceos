@@ -108,7 +108,8 @@ def check(c, run):
         got = specs.status(meta, body)
         return got == c[kind]["is"], f"{c[kind]['page']} is {got}, want {c[kind]['is']}"
     if kind == "max_calls":
-        return len(run["commands"]) <= c[kind], f"{len(run['commands'])} tool calls <= {c[kind]}"
+        n = run.get("calls", len(run["commands"]))
+        return n <= c[kind], f"{n} tool calls <= {c[kind]}"
     if kind == "max_tokens":
         return run["usage"]["in"] + run["usage"]["out"] <= c[kind], f"tokens <= {c[kind]}"
     if kind == "judge":
@@ -125,6 +126,7 @@ def judge(rubric, run):
             + "\n".join(run["commands"][:40])[:6000] + "\n\nTexts it sent to patients:\n"
             + "\n".join(m["body"] for m in run["outbox"])[:3000] + f"\n\nIts final answer:\n{run['answer'][:4000]}\n\n"
             "Does it meet the rubric? First line PASS or FAIL, then one sentence why.")
+    provider.current_session = "judge-" + os.urandom(4).hex()  # a fresh grader, never the agent's own conversation
     r = provider.call(cfg, "You grade an AI office assistant for a medical practice. You are strict: unclear means FAIL.",
                       [{"role": "user", "content": [{"type": "text", "text": text}]}], [])
     out = "".join(b.get("text", "") for b in r["content"] if b["type"] == "text").strip()
@@ -144,9 +146,9 @@ def trial(case_file):
         answer = a.turn(case["prompt"])
     except Exception as e:
         answer, error = "", f"{type(e).__name__}: {e}"
-    commands = [b["input"].get("command") or json.dumps(b["input"])
-                for m in a.messages if m["role"] == "assistant" for b in m["content"] if b["type"] == "tool_use"]
-    run = {"prompt": case["prompt"], "answer": answer, "commands": commands, "usage": a.usage,
+    uses = [b for m in a.messages if m["role"] == "assistant" for b in m["content"] if b["type"] == "tool_use"]
+    commands = [b["input"].get("command", "") for b in uses if b["name"] == "bash"]  # what it ran, not what it wrote
+    run = {"prompt": case["prompt"], "answer": answer, "commands": commands, "calls": len(uses), "usage": a.usage,
            "outbox": load_record("outbox.jsonl") or []}
     checks = []
     for c in case["checks"]:
@@ -156,7 +158,7 @@ def trial(case_file):
             ok, why = False, f"{next(iter(c))}: {type(e).__name__}: {e}"
         checks.append({"ok": ok, "why": why})
     print(json.dumps({"passed": not error and all(c["ok"] for c in checks), "error": error, "checks": checks,
-                      "answer": answer[:1500], "calls": len(commands), "tokens": a.usage["in"] + a.usage["out"],
+                      "answer": answer[:1500], "calls": len(uses), "tokens": a.usage["in"] + a.usage["out"],
                       "seconds": round(time.time() - t0, 1)}))
 
 
@@ -181,6 +183,9 @@ def make_home(case, dest, model=None):
         elif os.path.exists(src):
             shutil.copy2(src, os.path.join(dest, name))
     subprocess.run([sys.executable, "-m", "practiceos", "demo"], env=env_for(dest), capture_output=True, check=True)
+    if os.path.isdir(home.path("specs")):  # the demo approves its sample specs; a trial keeps this home's own
+        shutil.rmtree(os.path.join(dest, "specs"))
+        shutil.copytree(home.path("specs"), os.path.join(dest, "specs"))
     with open(os.path.join(dest, "config.json")) as f:
         cfg = json.load(f)
     cfg.update(demo=True, learn_after=0, **({"model": model} if model else {}))  # the task, not the look back
@@ -213,10 +218,15 @@ def one(case_file, n, stamp, model):
     with open(case_file) as f:
         case = json.load(f)
     cid = os.path.relpath(case_file, DIR)[:-5]
-    dest = os.path.join(OUT, "homes", stamp, f"{cid.replace('/', '--')}-{n}")
+    # a neutral name: the home's path is in the agent's prompt, and a case's name would give the answer away
+    dest = os.path.join(OUT, "homes", stamp, f"trial-{os.urandom(4).hex()}")
     make_home(case, dest, model)
-    p = subprocess.run([sys.executable, "-c", f"from practiceos import evals; evals.trial({case_file!r})"],
-                       env=env_for(dest), capture_output=True, text=True, timeout=1800)
+    try:
+        p = subprocess.run([sys.executable, "-c", f"from practiceos import evals; evals.trial({case_file!r})"],
+                           env=env_for(dest), capture_output=True, text=True, timeout=1800)
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(dest, ignore_errors=True)
+        return cid, {"passed": False, "error": "timed out after 30 minutes", "checks": [], "calls": 0, "tokens": 0}
     try:
         res = json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):

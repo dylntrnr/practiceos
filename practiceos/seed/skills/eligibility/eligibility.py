@@ -38,7 +38,9 @@ def emr(*args):
 
 def demo(pt, day):
     cov = pt.get("coverage") or {}
-    plan = DEMO.get(cov.get("payer"))
+    plans = {**DEMO, **{k: dict(v, deductible=tuple(v["deductible"]), oop=tuple(v["oop"]))
+                        for k, v in kit.load("demo-plans.json", {}).items()}}
+    plan = plans.get(cov.get("payer"))
     if not plan or str(cov.get("member_id", "")).startswith("X"):
         return {"active": False, "plan": None, "notes": ["payer returned: subscriber not found / coverage terminated"]}
     return {"active": True, "plan": plan["plan"], "copay": plan["copay"], "coinsurance": plan["coinsurance"],

@@ -70,6 +70,7 @@ class Agent:
                                          f"{text or '(no file yet: write one as you learn who they are)'}"}]
 
     def step(self):
+        provider.current_session = self.sid
         reply = provider.call(self.cfg, self.system, self.messages, self.tools)
         for k in ("in", "cached", "out"):
             self.usage[k] += reply["usage"][k]
