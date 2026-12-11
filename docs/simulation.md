@@ -68,3 +68,23 @@ What it showed:
   Answers should be checked against the outbox, and the evals do check this.
 - **Its own eval cases still fail.** 4 cases the agent wrote were left unreviewed and don't count. Their expected
   amounts are wrong, which is the reason for the review step.
+
+## Third run: a law firm with no predefined jobs
+
+`sim/lawfirm.py` plays Harbor & Vale LLP (fictional). A paralegal does intake, docketing and time entries in the
+firm's web apps, among ordinary browsing; no job is defined anywhere. The firm's unwritten rules: who takes each
+practice area, decline on any conflict hit, answer due in 21 days and discovery responses in 30, rolled to the next
+business day. The model was Claude Sonnet 5.5 through the bridge.
+
+- **Discovery** (5 watched days, about 500 actions): `pos discover` found intake (14 times), its decline branch (4),
+  docketing (7), time entries (10), and fragments. Its first version missed docketing entirely, because record ids
+  in page paths made each occurrence look unique. Ids are now taken out of paths.
+- **Naming:** the agent proposed 5 jobs, called two fragments noise, and the owner accepted the 5.
+- **Learning from watching alone:** the deadline rule (21/30 days, next business day, holidays included) and the
+  attorney-by-practice-area rule, from the values staff entered. No correction was needed for either.
+- **Practicing:** docketing 4 of 4 right, then 4 of 4 approved. Intake predictions were right once a simulation bug
+  was fixed: its names collided with real records, so the agent was correctly flagging conflicts the simulation
+  didn't know about. Docketing and intake reached Needs approval in 4 working days; they need approved specs
+  before Doing it.
+- **Found and fixed:** at the practicing stage, a chain of steps couldn't be predicted (the matter for a client not
+  created yet), so changes now return placeholder ids for the job's next steps.

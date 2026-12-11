@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { server: "http://localhost:8740", token: "", staff: "", sites: [], managedKeys: [] };
+const DEFAULTS = { server: "http://127.0.0.1:8740", token: "", staff: "", sites: [], managedKeys: [] };
 
 function normalizeSite(s) {
   s = String(s || "").trim().toLowerCase();
@@ -23,7 +23,7 @@ function checkServer(value) {
   try {
     u = new URL(value);
   } catch (_) {
-    return { ok: false, message: "The server address doesn't look right. Example: http://localhost:8740" };
+    return { ok: false, message: "The server address doesn't look right. Example: http://127.0.0.1:8740" };
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") {
     return { ok: false, message: "The server address must start with http:// or https://" };

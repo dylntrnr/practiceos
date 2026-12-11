@@ -901,12 +901,43 @@ details.step .body { padding: 0 16px 16px; }
 
   // ---------- Jobs ----------
   function buildJobs() {
-    const el = viewShell('jobs', 'Jobs', 'Each job climbs four steps as I learn it. The physician decides when a job moves up.');
+    const el = viewShell('jobs', 'Jobs', 'Each job climbs four steps as I learn it. The owner decides when a job moves up.');
+    const found = h('div');
     const legend = h('details', { class: 'more' }, h('summary', null, 'What do the steps mean?'),
       h('div', { class: 'detail' }, h('dl', null, STAGES.map(s => [h('dt', null, h('span', { class: 'stage-pill st-' + s }, STAGE_NAME[s])), h('dd', { style: 'margin:4px 0 10px' }, STAGE_HELP[s])]))));
     const list = h('div');
-    el.append(legend, list);
+    el.append(legend, found, list);
     let loading = false;
+
+    function foundCard(c) {
+      const p = c.proposal || {};
+      const msg = msgBox();
+      const steps = Array.isArray(c.steps) ? c.steps : [];
+      const card = h('article', { class: 'card' },
+        h('div', { class: 'job-head' }, h('div', null, h('h2', null, p.title || 'Work I noticed you repeat')),
+          h('span', { class: 'stage-pill st-watch' }, 'New')),
+        p.about ? h('p', { class: 'about' }, p.about) : h('p', { class: 'hint' }, 'I have not named this one yet.'),
+        h('p', null, 'Seen ' + plural(Number(c.count) || 0, 'time') + ' over ' + plural(Number(c.days) || 0, 'day') +
+          (Array.isArray(c.apps) && c.apps.length ? ', in ' + c.apps.join(', ') : '') + '.'),
+        h('details', { class: 'more' }, h('summary', null, 'The steps I saw'),
+          h('ol', { class: 'needs' }, steps.map(s => h('li', null, s)))));
+      if (isPhysician()) {
+        const yes = h('button', { type: 'button', class: 'btn primary', disabled: !c.proposal }, 'Learn this job');
+        const no = h('button', { type: 'button', class: 'linkbtn' }, 'Not a job');
+        const go = async (action) => {
+          busy(action === 'accept' ? yes : no, true, action === 'accept' ? 'Adding…' : 'Dismissing…');
+          try {
+            await api('api/discovered/' + encodeURIComponent(c.id), { method: 'POST', body: { action } });
+            setMsg(msg, 'ok', action === 'accept' ? 'Added. It starts at Learning.' : 'Dismissed.');
+            load();
+          } catch (e) { busy(yes, false); busy(no, false); if (e.status !== 401) setMsg(msg, 'err', e.message); }
+        };
+        yes.addEventListener('click', () => go('accept'));
+        no.addEventListener('click', () => go('dismiss'));
+        card.append(h('div', { class: 'row', style: 'margin-top:12px' }, yes, no), msg);
+      }
+      return card;
+    }
 
     function ladder(stage) {
       const idx = STAGES.indexOf(stage);
@@ -1001,6 +1032,14 @@ details.step .body { padding: 0 16px 16px; }
       try {
         const data = asList(await api('api/jobs'));
         jobsCache = data;
+        let disc = [];
+        try { disc = asList(await api('api/discovered')); } catch (e) { disc = []; }
+        clear(found);
+        if (disc.length) {
+          found.append(h('h2', { style: 'margin:8px 0' }, 'New jobs I noticed'),
+            h('p', { class: 'hint' }, 'Work you repeat. Say yes and I start learning it, the same way: watching first.'));
+          disc.forEach(c => found.append(foundCard(c)));
+        }
         clear(list);
         if (!data.length) list.append(emptyBox('No jobs yet.', 'Jobs appear here once setup is done.'));
         data.forEach(j => list.append(jobCard(j)));

@@ -21,6 +21,8 @@
     pos host ...              many practices on one server (hosted practiceOS): `pos host` for help
     pos evals [run [job|case] [-n 3] [--regressions]] | baseline | report   the model's judgement, measured
     pos home                  the path of the home
+    pos desktop install|status|open|uninstall   run practiceOS on this computer, starting at login
+    pos watch [--allow APP] [--pause N]         the desktop watcher (apps outside the browser)
     pos inbox                 incoming work waiting under inbox/ (the law pack's sweep reads this)
     pos discover [--new] | show <id> | propose <id> <job> "<Title>" "<about>"   work staff repeat, as candidate jobs
     pos doctor [--url URL]    what is set up, what is not, and how to fix it
@@ -164,6 +166,12 @@ def main(argv=None):
         return print(demo.seed())
     if cmd == "home":
         return print(home.HOME)
+    if cmd == "desktop":
+        from . import desktop
+        raise SystemExit(desktop.main(args[1:]))
+    if cmd == "watch":
+        from . import watch_desktop
+        raise SystemExit(watch_desktop.main(args[1:]))
     if cmd == "inbox":  # work waiting: every file under inbox/ but the watchers' and what staff filed away
         skip = ("observed", "done", "other", "fax")
         for root, dirs, files in os.walk(home.path("inbox")):

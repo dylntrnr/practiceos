@@ -3,7 +3,7 @@
 // own practiceOS server (POST {server}/v1/observe). Nothing goes anywhere else.
 "use strict";
 
-const DEFAULTS = { server: "http://localhost:8740", token: "", staff: "", sites: [], pausedUntil: 0 };
+const DEFAULTS = { server: "http://127.0.0.1:8740", token: "", staff: "", sites: [], pausedUntil: 0 };
 const QUEUE_CAP = 5000;
 const BATCH = 200;
 const FLUSH_AT = 50;

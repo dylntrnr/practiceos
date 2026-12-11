@@ -102,7 +102,8 @@ def steps():
                  "person's login token, then on each work site (your EMR, payer portals, fax site) click 'Watch this site'. "
                  "It shows a badge whenever it is learning, and staff can pause it.", "fields": []},
         {"id": "schedule", "title": "Background work is running", "done": recent_cal,
-         "help": "Hosted practiceOS does this for you. Self-hosted: add `* * * * * pos calendar run` to cron on the server.",
+         "help": "On your own computer, `pos desktop install` does this for you; hosted practiceOS does too. "
+                 "On a server without them: add `* * * * * pos calendar run` to cron.",
          "fields": []},
     ]
 

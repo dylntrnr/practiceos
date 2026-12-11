@@ -50,7 +50,6 @@ import getpass
 import glob
 import json
 import os
-import pwd
 import shutil
 import subprocess
 import sys
@@ -244,8 +243,9 @@ def doctor(home=None, url=None, backup_dir=None):
 
     if agent:
         try:
+            import pwd  # POSIX only; imported here so ops (and the scheduler) also load on Windows
             pw = pwd.getpwnam(agent)
-        except KeyError:
+        except (ImportError, KeyError):
             pw = None
         check(f"agent user '{agent}' exists", pw,
               f"config.json says the agent's commands run as '{agent}', but there is no such user. Create it "

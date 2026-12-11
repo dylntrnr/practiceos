@@ -1,12 +1,13 @@
 # Installing practiceOS
 
-There are three ways to run practiceOS. Pick one.
+There are three ways to run practiceOS on a server, and one on your own computer ([desktop.md](desktop.md)). Pick one.
 
 | | For | You need |
 |---|---|---|
 | **Hosted** (we run it) | Practices that want it to just work | Nothing technical. We set it up and send the physician a login link |
 | **One server with Docker** | A clinic manager or IT person comfortable copying a few commands | A small Linux server, a domain name, 30 minutes |
 | **Developer** (pipx) | Someone who will read the code or change it | Python 3.10+, a terminal |
+| **On your own computer** | One professional, on the Mac or PC they work on | Paste one line; see [desktop.md](desktop.md) |
 
 Whichever you pick, practiceOS sends patient information to an AI model. It will not touch real patients until
 a Business Associate Agreement (BAA) with the model provider is signed. Hosted includes ours.
@@ -68,6 +69,8 @@ Open the link. The **Setup** checklist walks through the rest: your team's login
 confirming the BAA), your fee schedule, your EMR connection, the fax folder, texting, insurance checks, and the
 watcher extension for the front-desk computers. Every job starts at **watch**: practiceOS only learns until the
 physician moves a job up.
+
+For work done in desktop programs rather than web apps, see the [desktop watcher](desktop-watcher.md).
 
 ### What is running
 

@@ -140,7 +140,7 @@ Certifications (all three are true; check them):
 
 | Question | Answer |
 |---|---|
-| Where does data go? | Only to `POST {server}/v1/observe`, where `{server}` is the address set in the extension's settings or by IT policy. Default `http://localhost:8740`. Nothing is sent until a token is set |
+| Where does data go? | Only to `POST {server}/v1/observe`, where `{server}` is the address set in the extension's settings or by IT policy. Default `http://127.0.0.1:8740`. Nothing is sent until a token is set |
 | Does the developer receive any data? | No. There is no developer-run backend, analytics, crash reporting or telemetry |
 | Is it encrypted in transit? | When the server address is https, yes. The settings page warns when a non-local address uses plain http |
 | How long is it kept on the device? | Until sent; sent steps are deleted from chrome.storage.local. At most 5,000 wait; the oldest are dropped beyond that |

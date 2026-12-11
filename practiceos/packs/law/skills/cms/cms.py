@@ -61,6 +61,17 @@ def change(action, summary, detail, who=None):
     return kit.act_for(f"cms.py {action}", summary, detail, who)
 
 
+def predicted(kind):
+    """When a change is only recorded (shadow) or queued (draft), a placeholder id lets the next step of the same
+    job be predicted too, e.g. the matter for a client that does not exist yet."""
+    import uuid
+    return f"{kind}-pending-{uuid.uuid4().hex[:6]}"
+
+
+def known(d, kind, rid):
+    return rid in d["clients" if kind == "C" else "matters"] or str(rid).startswith(f"{kind}-pending-")
+
+
 def main(a):
     if not a:
         sys.exit(__doc__)
@@ -88,7 +99,7 @@ def main(a):
     if a[:2] == ["client", "create"]:
         c = kit.check(json.loads(a[2]), ("name",), CLIENT, "client")
         if not change("client create", f"New client: {c['name'][:1]}. ({c.get('email', 'no email')[:3]}...)", c):
-            return
+            return kit.out({"id": predicted("C"), "note": "not created yet: use this id for this job's next steps"})
         cid = new_id(d, "C")
         d["clients"][cid] = c
         save(d)
@@ -96,10 +107,12 @@ def main(a):
         return kit.out({"id": cid})
     if a[:2] == ["matter", "create"]:
         m = kit.check(json.loads(a[2]), ("client", "area", "attorney"), MATTER, "matter")
-        if m["client"] not in d["clients"]:
+        if not known(d, "C", m["client"]):
             sys.exit(f"no client {m['client']}")
         if not change("matter create", f"New {m['area']} matter for {m['client']}, attorney {m['attorney']}", m, m["client"]):
-            return
+            return kit.out({"id": predicted("M"), "note": "not opened yet: use this id for this job's next steps"})
+        if str(m["client"]).startswith("C-pending-"):
+            sys.exit("that client is not created yet; this step runs once its approval has run")
         mid = new_id(d, "M")
         d["matters"][mid] = {**m, "opened": datetime.date.today().isoformat()}
         save(d)

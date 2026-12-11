@@ -1,12 +1,13 @@
 # practiceOS
 
-An open-source agent that learns your medical practice's front office by watching it, then takes the work
-over one job at a time, as fast as it earns your trust.
+An open-source agent for professional offices: medical practices, law firms, any small practice. **You keep doing
+your work. Over time, it starts doing it for you.**
 
-Install it, and it watches how your staff file referral faxes, check insurance, quote costs and text patients.
-It then practices each job quietly, with staff grading its work. Next it does the work with a person approving
-each item. Finally it does the job alone, once the numbers say it's ready and the physician agrees. The physician
-treats patients.
+It runs on your own computer and watches how you and your staff work. It sees the browser, and with the desktop
+watcher, the other apps you use. It notices the work you repeat and offers to learn it: "I've seen you docket a
+deadline from a court notice 7 times this week. Want me to learn it?" Each job it learns then earns its way up a
+ladder: it practices while staff grade it, then works with approvals, then works alone with spot-checks. You don't
+manage the agent. You check its scorecard and its evals, and tell it when it's wrong.
 
 ```
   watch            shadow              draft                 do
@@ -49,10 +50,30 @@ Under the hood it is a small harness in the style of [mote](https://github.com/s
 - **No app, just a harness.** `pos --json` speaks JSON lines. `pos serve` speaks the OpenAI chat completions API,
   so a staff chat page, a phone tree or an EMR sidebar can sit in front of it.
 
+## How it learns your work
+
+1. **Watch.** The browser extension and the desktop watcher record structured steps: which app, which screen,
+   which button, what was entered. They never record passwords, raw keystrokes or screen video, and only record
+   apps and sites you allow.
+2. **Discover.** `pos discover` finds step sequences that recur on several days. The agent names each real one,
+   and you accept it on the Jobs screen ("New jobs I noticed").
+3. **Learn.** For an accepted job, the agent writes its skill from the occurrences: what starts it, what gets
+   decided, what gets entered where. It also lists the commands the job may run (counted once you approve them)
+   and writes replay evals: what you saw, and what you decided.
+4. **Earn trust.** Practicing (graded), then Needs approval, then Doing it (spot-checked). Corrections become
+   lessons and eval cases.
+5. **Act.** Through a system's API when there is one (packs bring scripts), or through the screen (`skills/screen`:
+   look, then a short plan of clicks and typing, gated like any action) when there isn't.
+
+Packs are optional starters: `packs/clinic` (referral faxes, insurance, estimates, patient outreach) and
+`packs/law` (case management: conflicts, matters, deadlines, time, letters, with no predefined jobs). The core
+is domain-neutral.
+
 ## Three ways to run it
 
 | | Who it's for | What you do |
 |---|---|---|
+| **On your computer** | A doctor, a lawyer, a small office | `desktop/install-mac.sh`, `install-windows.ps1` or `install-linux.sh`: it starts at login, opens logged in, no terminal afterwards. See [docs/desktop.md](docs/desktop.md) |
 | **Self-hosted** (this repo, MIT) | Practices with someone technical, IT consultants | Install it on a computer that stays on. Sign your own BAAs. Follow [Self-hosting](#self-hosting) |
 | **Hosted** | Practices that want it to just work | One server runs many practices: `pos host`. See [docs/hosting.md](docs/hosting.md) |
 | **Consulting** | Practices that want it set up for them | Connect the EMR, load the fee schedule, run the observation week, approve the first specs |

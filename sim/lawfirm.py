@@ -40,8 +40,22 @@ LAST = ["Alder", "Brook", "Crane", "Dale", "Ellis", "Frost", "Grove", "Hollis", 
         "Marsh", "Nash", "Orr", "Pike", "Quill", "Royce", "Stone", "Thorne", "Underhill", "Vance", "Wolfe", "Yates"]
 
 
+MIDDLE = "ABCDEFGHJKLMNPRSTVW"
+
+
 def person():
-    return f"{R.choice(FIRST)} {R.choice(LAST)}"
+    """A name nobody in the firm's records has, unless a conflict is meant: the world must agree with its truth."""
+    used = set()
+    p = os.path.join(HOME, "records", "cms.json")
+    if os.path.exists(p):
+        d = json.load(open(p))
+        used = {c["name"].lower() for c in d["clients"].values()} | {x.lower() for m in d["matters"].values()
+                                                                     for x in (m.get("adverse") or [])}
+    for _ in range(1000):
+        n = f"{R.choice(FIRST)} {R.choice(MIDDLE)}. {R.choice(LAST)}"
+        if n.lower() not in used and not any(n.split()[0].lower() in u and n.split()[-1].lower() in u for u in used):
+            return n
+    raise SystemExit("ran out of names")
 
 
 # ---------------------------------------------------------------- plumbing

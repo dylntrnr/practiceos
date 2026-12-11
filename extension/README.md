@@ -18,6 +18,10 @@ settings, and nowhere else. The extension has no analytics and loads nothing fro
 
 The settings page opens by itself after the first install.
 
+## Using it on this computer
+
+If practiceOS runs on this same computer (the desktop app, [docs/desktop.md](../docs/desktop.md)), keep the default server address `http://127.0.0.1:8740` and paste the token shown on the web app's **Setup** screen under "Watcher extension".
+
 ## Set up
 
 On the server, make a token for the desk (any staff token works, e.g. one from `pos staff add`), and make
@@ -26,7 +30,7 @@ sure `pos serve` is reachable from the front-desk computer (it listens on 127.0.
 
 Then in the extension's **Settings** (popup → Settings, or right-click the icon → Options):
 
-- **Server address**: e.g. `https://pos.practice.lan` (default `http://localhost:8740`).
+- **Server address**: e.g. `https://pos.practice.lan` (default `http://127.0.0.1:8740`).
 - **Server token**: the token from above. Nothing is sent until a token is set.
 - **Who uses this computer**: e.g. `frontdesk`. It is sent as `device` with every batch.
 - **Sites to learn from**: one hostname per line, e.g. `emr.example.com`. Subdomains are included
