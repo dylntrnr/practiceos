@@ -1,0 +1,18 @@
+# TLS in front of practiceOS. Caddy gets and renews the certificate from Let's Encrypt by itself.
+# DOMAIN and EMAIL come from deploy/.env (written by install.sh). The domain's DNS must point at this server,
+# and ports 80 and 443 must be open to the internet for the certificate to be issued.
+{
+	email {$EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	# No access log: login links carry their token in the URL.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	reverse_proxy practiceos:8740
+}

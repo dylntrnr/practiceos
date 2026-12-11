@@ -1,0 +1,72 @@
+# practiceOS on one server: the web app, its background work, and TLS.
+# Run from this folder. deploy/install.sh writes .env and does the first start.
+#   docker compose up -d          start or update
+#   docker compose logs -f        watch
+#   docker compose exec practiceos pos doctor
+name: practiceos
+
+x-practiceos: &practiceos
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  image: practiceos:local
+  init: true
+  restart: unless-stopped
+  networks: [internal]
+  # Only what setpriv needs to switch from pos to pos-agent. (install.sh adds more, once, for `pos isolate`.)
+  cap_drop: [ALL]
+  cap_add: [SETUID, SETGID]
+
+services:
+  practiceos:
+    <<: *practiceos
+    command: ["pos", "serve", "8740", "--host", "0.0.0.0"]
+    environment:
+      POS_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in deploy/.env}/
+      TZ: ${TZ:-UTC}                              # the practice's clock: 3 pm estimates, texting quiet hours
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # optional: the Setup screen can store the key instead
+    volumes:
+      - home:/data/home
+    expose: ["8740"]
+
+  scheduler:
+    <<: *practiceos
+    # cron, for a container: `pos calendar run` every minute, and a backup whenever the newest is a day old.
+    command: ["python3", "-c", "from practiceos import ops; ops.scheduler_loop('/data/home', backup_dir='/data/backups')"]
+    environment:
+      POS_PUBLIC_URL: https://${DOMAIN}/
+      TZ: ${TZ:-UTC}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      POS_BACKUP_PASSPHRASE: ${POS_BACKUP_PASSPHRASE:?set POS_BACKUP_PASSPHRASE in deploy/.env}
+    volumes:
+      - home:/data/home
+      - backups:/data/backups
+    healthcheck:
+      disable: true
+    depends_on: [practiceos]
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      EMAIL: ${EMAIL:?set EMAIL in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+    depends_on: [practiceos]
+
+networks:
+  internal:
+
+volumes:
+  home:        # the practice: skills, memory, and records/ + inbox/ (patient data). Put Docker on an encrypted disk.
+  backups:     # encrypted nightly backups. Copy them off this server too.
+  caddy_data:  # TLS certificates
+  caddy_config:

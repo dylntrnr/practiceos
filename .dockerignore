@@ -1,0 +1,15 @@
+# Only the package goes into the image. Never a home, a backup or a secret.
+.git
+.sim
+.bridge
+**/__pycache__
+*.egg-info
+build
+dist
+deploy
+docs
+extension
+sim
+tests
+**/.env
+*.tar.gz*

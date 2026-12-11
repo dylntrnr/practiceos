@@ -21,6 +21,10 @@
     pos host ...              many practices on one server (hosted practiceOS): `pos host` for help
     pos evals [run [job|case] [-n 3] [--regressions]] | baseline | report   the model's judgement, measured
     pos home                  the path of the home
+    pos doctor [--url URL]    what is set up, what is not, and how to fix it
+    pos backup [dir] [--plain]   an encrypted backup of the whole home ($POS_BACKUP_PASSPHRASE)
+    pos restore <archive> <empty-dir>
+    pos scheduler             run the calendar every minute (for containers; cron does it otherwise)
 
 Flags: --session <id>, --user <id>, -m <model>, --tools bash,read
 """
@@ -150,6 +154,9 @@ def main(argv=None):
         return print(demo.seed())
     if cmd == "home":
         return print(home.HOME)
+    if cmd in ("doctor", "backup", "restore", "scheduler"):
+        from . import ops
+        raise SystemExit(ops.main(args))
     if cmd == "host":
         from . import host
         return host.main(args[1:])

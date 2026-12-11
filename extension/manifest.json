@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "practiceOS Watcher",
   "version": "0.1.0",
-  "description": "Learns front-desk jobs from how staff use the practice's web apps, and sends the steps only to your practice's own practiceOS server.",
+  "description": "Learns front-desk jobs from how staff use the practice's web apps, and sends the steps only to your practice's practiceOS server.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "unlimitedStorage", "alarms", "scripting"],
   "host_permissions": ["<all_urls>"],
