@@ -129,7 +129,7 @@ def new_since_last():
 
 def shape(path):
     """/patients/88213/insurance/4 -> /patients/{n}/insurance/{n}: one flow, whoever the patient was."""
-    return re.sub(r"/(\d+|[0-9a-f]{8,}(-[0-9a-f]{4,})*)(?=/|$)", "/{n}", path, flags=re.I)
+    return re.sub(r"/(?=[^/]*\d)[A-Za-z0-9_.:-]{2,}(?=/|$)", "/{n}", path or "")
 
 
 def summary(top=40):

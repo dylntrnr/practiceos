@@ -36,8 +36,8 @@ def _set_env(rel, values):
 
 
 def _seed_hash(rel):
-    p = os.path.join(home.SRC, "seed", rel)
-    return hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else None
+    p = home.seed_file(rel)
+    return hashlib.sha256(open(p, "rb").read()).hexdigest() if p else None
 
 
 def _changed(rel):

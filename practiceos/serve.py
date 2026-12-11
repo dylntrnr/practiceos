@@ -138,7 +138,11 @@ class Handler(BaseHTTPRequestHandler):
                 out.append({**res, "job": meta.get("job"), "body": body.strip()})
             from . import evals
             out += [evals.as_page(f) for f in evals.cases()]
+            out += [ladder.job_page(k) for k, v in ladder.jobs().items() if v.get("actions")]
             return self.reply(200, out)
+        if r == "/api/discovered":
+            from . import discover
+            return self.reply(200, discover.view())
         return self.fail(404, "not found")
 
     # ---------- POST ----------
@@ -176,10 +180,21 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 ladder.grade(m.group(1), bool(req.get("correct")), me["id"], req.get("note", ""))
                 return self.reply(200, {"ok": True})
+            m = re.fullmatch(r"/api/discovered/(\w+)", r)
+            if m:
+                if not doc:
+                    return self.fail(403, "only the owner makes a new job")
+                from . import discover
+                if req.get("action") == "dismiss":
+                    discover.dismiss(m.group(1), me["id"])
+                    return self.reply(200, {"ok": True})
+                return self.reply(200, discover.accept(m.group(1), me["id"]))
             if r == "/api/specs/approve":
                 if not doc:
                     return self.fail(403, "only the physician approves specs")
-                if str(req["page"]).startswith("evals/"):
+                if str(req["page"]).startswith("jobs/"):
+                    ladder.approve_job(req["page"][5:], me["id"])
+                elif str(req["page"]).startswith("evals/"):
                     from . import evals
                     evals.approve_case(req["page"], me["id"])
                 else:

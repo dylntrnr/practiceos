@@ -56,30 +56,64 @@ def save_cfg(cfg):
         f.write("\n")
 
 
-def init(practice, owner, npi=""):
-    """Make a new home from the seed: the skills, the calendar, a soul. Never overwrites what is there."""
+CORE_TERMS = {"owner_title": "owner", "client": "client", "sensitive": "confidential client data",
+              "judgement": "Professional judgement", "work": "the office's routine work", "id_label": "ID"}
+
+
+def packs():
+    """The packs that ship with practiceOS: a domain's starter skills, calendar, specs and evals."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(SRC, "packs", "*", "pack.json"))):
+        with open(f) as fh:
+            out[os.path.basename(os.path.dirname(f))] = json.load(fh)
+    return out
+
+
+def seed_file(rel):
+    """Where a home file came from: the home's pack first, then the core seed (None if neither)."""
+    pack = (load_cfg() or {}).get("pack")
+    for root in ([os.path.join(SRC, "packs", pack)] if pack else []) + [os.path.join(SRC, "seed")]:
+        p = os.path.join(root, rel)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def init(practice, owner, npi="", pack=None):
+    """Make a new home: the pack's starter files (if any), then the core seed. Never overwrites what is there."""
     for d in ("skills", "calendar", "specs", "evals", "users", "problems", "inbox/observed", "inbox/fax/done", "records/sessions"):
         os.makedirs(path(d), exist_ok=True)
     os.chmod(path("records"), 0o700)
     os.chmod(path("inbox"), 0o700)
-    seed = os.path.join(SRC, "seed")
-    for src in glob.glob(os.path.join(seed, "**", "*"), recursive=True):
-        if os.path.isfile(src) and "__pycache__" not in src:
-            dst = path(os.path.relpath(src, seed))
-            if not os.path.exists(dst):
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
+    terms = dict(CORE_TERMS)
+    roots = [os.path.join(SRC, "seed")]
+    if pack:
+        if pack not in packs():
+            raise SystemExit(f"no pack {pack!r}; there are: {', '.join(packs())}")
+        roots.insert(0, os.path.join(SRC, "packs", pack))
+        terms.update({k: v for k, v in packs()[pack].items() if k in CORE_TERMS})
+    for seed in roots:
+        for src in glob.glob(os.path.join(seed, "**", "*"), recursive=True):
+            rel = os.path.relpath(src, seed)
+            if os.path.isfile(src) and "__pycache__" not in src and rel != "pack.json":
+                dst = path(rel)
+                if not os.path.exists(dst):
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
     soul = path("SOUL.md")
     with open(soul) as f:
         text = f.read()
     with open(soul, "w") as f:
-        f.write(text.replace("{practice}", practice).replace("{owner}", owner))
+        for k, v in {"practice": practice, "owner": owner, **terms}.items():
+            text = text.replace("{" + k + "}", v)
+        f.write(text)
     for name, text in (("BODY.md", ""), (".gitignore", GITIGNORE), ("mcp.json", '{"mcpServers": {}}\n')):
         if not os.path.exists(path(name)):
             with open(path(name), "w") as f:
                 f.write(text)
     cfg = load_cfg() or dict(DEFAULTS)
-    cfg.update(practice=practice, owner=owner, npi=npi or cfg.get("npi", ""))
+    cfg.update(practice=practice, owner=owner, npi=npi or cfg.get("npi", ""), pack=pack or cfg.get("pack"),
+               terms={**terms, **cfg.get("terms", {})})
     save_cfg(cfg)
     return cfg
 
@@ -134,6 +168,11 @@ def prompt(cfg):
         "env": f"{platform.system()} · {now:%A %Y-%m-%d %H:%M %Z}",
         "git": " It is a git repo; the harness commits every change you make outside records/ and inbox/."
         if os.path.isdir(path(".git")) else "",
+        **CORE_TERMS, **({"owner_title": "physician", "client": "patient", "sensitive": "PHI",
+                          "judgement": "Clinical judgement", "id_label": "NPI",
+                          "work": "intake, charts, eligibility, estimates, outreach, billing"}
+                         if cfg.get("pack") is None and os.path.isdir(path("skills", "billing-mind")) else {}),
+        **cfg.get("terms", {}),
     }
     for k, v in fill.items():
         tpl = tpl.replace("{" + k + "}", v)

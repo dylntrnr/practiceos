@@ -159,6 +159,51 @@ def act(job, summary, detail="", patient=None):
     return False
 
 
+def actions_sha(actions):
+    import hashlib
+    return hashlib.sha256(json.dumps(sorted(actions or [])).encode()).hexdigest()[:16]
+
+
+def job_for(action):
+    """Which job an action belongs to, by the job definitions a person approved (`actions` in jobs.json, as
+    approved): the most cautious stage wins when several claim it, so moving an action into a more trusted job
+    does nothing until the owner approves that job's new definition."""
+    hits = []
+    for job, j in jobs().items():
+        acts = j.get("actions") or []
+        if acts and trust.approved("job:" + job, actions_sha(acts)) and any(action.startswith(a) for a in acts):
+            hits.append(job)
+    return min(hits, key=lambda k: STAGES.index(jobs()[k].get("stage", "watch"))) if hits else None
+
+
+def act_for(action, summary, detail="", patient=None):
+    """kit.act for a script whose job isn't fixed in code (a pack's generic script used by a discovered job)."""
+    job = job_for(action)
+    if not job:
+        raise SystemExit(f"no accepted job covers `{action}` yet: staff do this one. (A job's `actions` in jobs.json "
+                         "count once the owner approves its definition on the Tests screen.)")
+    return act(job, summary, detail, patient)
+
+
+def job_page(job):
+    """A job's definition as a page the owner reads and approves, like a spec."""
+    j = jobs()[job]
+    acts = j.get("actions") or []
+    body = (f"# Job: {j.get('title', job)}\n\n{j.get('about', '')}\n\n**What staff were seen doing** (each time):\n\n"
+            + "\n".join(f"1. `{s}`" for s in j.get("steps", [])) + "\n\n**Actions it may take** (script commands; each still "
+            "follows the job's stage):\n\n" + ("\n".join(f"- `{a}`" for a in acts) or "- (none yet)")
+            + "\n\nApprove this when the actions are the right ones for this job, and no more.")
+    sha = actions_sha(acts)
+    a = trust.approvals().get("job:" + job)
+    status = "approved" if a and a["sha"] == sha else ("changed since approval" if a else "draft")
+    return {"page": f"jobs/{job}", "job": job, "status": status, "passed": 0, "failed": 0, "errors": [],
+            "body": body, "kind": "job"}
+
+
+def approve_job(job, by):
+    trust.approve("job:" + job, actions_sha(jobs()[job].get("actions")), by)
+
+
 def verdict(job, summary, detail="", patient=None):
     """A judgement that changes nothing by itself (a coverage verdict, an estimate figure) but that staff should
     be able to grade: at shadow and draft it is shown to grade; at do it is spot-checked like an action."""

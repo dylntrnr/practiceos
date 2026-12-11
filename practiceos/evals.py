@@ -44,6 +44,32 @@ def strip_heredocs(cmd):
     return re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?^\s*\1\s*$", "<<heredoc", cmd, flags=re.S | re.M)
 
 
+def norm(v):
+    """A value as compared in a decision: case and spacing ignored, numbers as numbers ($1,250.00 == 1250)."""
+    if v is None:
+        return ""
+    s = re.sub(r"[\s$,]", "", str(v)).lower()
+    try:
+        return repr(round(float(s), 2))
+    except ValueError:
+        return s
+
+
+def last_json(text):
+    """The last JSON object in a text (a ```json block or a bare {...})."""
+    for m in reversed(list(re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", text or "", re.S))):
+        try:
+            return json.loads(m.group(1))
+        except ValueError:
+            pass
+    for m in reversed(list(re.finditer(r"\{[^{}]*\}", text or ""))):
+        try:
+            return json.loads(m.group(0))
+        except ValueError:
+            pass
+    return None
+
+
 def walk(obj, path):
     cur = [obj]
     for part in filter(None, path.split(".")):
@@ -107,6 +133,13 @@ def check(c, run):
                     text = fh.read()
                 leaks += [f"{w} in {rel}" for w in c[kind] if w in text]
         return not leaks, "no PHI outside records/ and inbox/" + (f" ({leaks[0]})" if leaks else "")
+    if kind == "decision":  # a replay: the answer's JSON decision must match what the person did
+        got = last_json(run["answer"])
+        if got is None:
+            return False, "the answer has no JSON decision"
+        low = {str(k).lower(): v for k, v in got.items()}
+        miss = [f"{k}: want {v!r}, got {low.get(k.lower())!r}" for k, v in c[kind].items() if norm(low.get(k.lower())) != norm(v)]
+        return not miss, "decision matches" if not miss else "decision differs: " + "; ".join(miss)
     if kind == "spec_status":
         from . import specs
         meta, body, _ = specs.read(home.path(c[kind]["page"]))
@@ -199,9 +232,8 @@ def reviewed(case_file):
     from . import trust
     if trust.approved(case_key(case_file), case_sha(case_file)):
         return True
-    rel = os.path.relpath(case_file, DIR)
-    seed = os.path.join(home.SRC, "seed", "evals", rel)
-    return os.path.exists(seed) and open(seed, "rb").read() == open(case_file, "rb").read()
+    seed = home.seed_file(os.path.join("evals", os.path.relpath(case_file, DIR)))
+    return bool(seed) and open(seed, "rb").read() == open(case_file, "rb").read()
 
 
 def approve_case(case_file, by):

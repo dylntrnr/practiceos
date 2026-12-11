@@ -93,6 +93,12 @@ def check(obj, required=(), allowed=None, what="input"):
     return obj
 
 
+def act_for(action, summary, detail="", patient=None):
+    """Before a side effect, for a script that serves whichever job the owner bound it to (ladder.job_for)."""
+    from . import ladder
+    return ladder.act_for(action, summary, detail, patient)
+
+
 def verdict(job, summary, detail="", patient=None):
     """A judgement for staff to grade, with no side effect of its own (see ladder.verdict)."""
     from . import ladder

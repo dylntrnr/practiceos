@@ -25,7 +25,7 @@ for _job in ladder.jobs():
     ladder.set_stage(_job, "do", "test")
 import shutil  # noqa: E402
 shutil.rmtree(os.path.join(TMP, "specs"))  # the tests start from unapproved specs, not the demo's approved ones
-shutil.copytree(os.path.join(ROOT, "practiceos", "seed", "specs"), os.path.join(TMP, "specs"))
+shutil.copytree(os.path.join(ROOT, "practiceos", "packs", "clinic", "specs"), os.path.join(TMP, "specs"))
 from practiceos import trust  # noqa: E402
 trust.save("approvals.json", {})  # and no approvals on record either
 open(trust.path("approvals.json") + ".migrated", "w").close()

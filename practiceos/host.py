@@ -51,7 +51,7 @@ def pos(slug, *args, **kw):
                           text=True, **kw)
 
 
-def create(slug, practice, physician, demo=False):
+def create(slug, practice, physician, demo=False, pack="clinic"):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", slug):
         raise SystemExit("a slug is lowercase letters, digits and -, like smith-eye")
     reg = registry()
@@ -59,7 +59,7 @@ def create(slug, practice, physician, demo=False):
         raise SystemExit(f"{slug} exists")
     port = max([BASE_PORT - 1] + [t["port"] for t in reg.values()]) + 1
     os.makedirs(os.path.join(ROOT, slug), mode=0o700)
-    code = ("from practiceos import home; home.init(%r, %r)" % (practice, physician))
+    code = ("from practiceos import home; home.init(%r, %r, pack=%r)" % (practice, physician, pack))
     subprocess.run([sys.executable, "-c", code], env=env_for(slug), check=True, capture_output=True)
     if demo:
         pos(slug, "demo", check=True)

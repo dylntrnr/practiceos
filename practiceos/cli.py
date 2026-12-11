@@ -21,6 +21,8 @@
     pos host ...              many practices on one server (hosted practiceOS): `pos host` for help
     pos evals [run [job|case] [-n 3] [--regressions]] | baseline | report   the model's judgement, measured
     pos home                  the path of the home
+    pos inbox                 incoming work waiting under inbox/ (the law pack's sweep reads this)
+    pos discover [--new] | show <id> | propose <id> <job> "<Title>" "<about>"   work staff repeat, as candidate jobs
     pos doctor [--url URL]    what is set up, what is not, and how to fix it
     pos backup [dir] [--plain]   an encrypted backup of the whole home ($POS_BACKUP_PASSPHRASE)
     pos restore <archive> <empty-dir>
@@ -143,17 +145,35 @@ def main(argv=None):
     cmd = args[0] if args else None
 
     if cmd == "init":
-        practice = input("Practice name: ").strip()
-        owner = input("Physician / owner: ").strip()
-        npi = input("Group or individual NPI (optional): ").strip()
-        home.init(practice, owner, npi)
-        return print(f"home made at {home.HOME}.\nNext: edit SOUL.md and skills/billing-mind/*.csv, sign a BAA with "
-                     "your model provider and set \"baa\": true in config.json, then `pos git`.")
+        pack = take(args, "--pack")
+        if pack is None:
+            ps = home.packs()
+            print("Starter packs (or none: practiceOS learns your jobs by watching):")
+            for k, v in ps.items():
+                print(f"  {k:10} {v.get('about', '')}")
+            pack = input(f"Pack [{'/'.join(ps)}/none]: ").strip() or "none"
+        pack = None if pack == "none" else pack
+        practice = input("Practice or firm name: ").strip()
+        owner = input("Owner (the doctor, lawyer or principal): ").strip()
+        npi = input("Professional ID, e.g. NPI or bar number (optional): ").strip()
+        home.init(practice, owner, npi, pack)
+        return print(f"home made at {home.HOME}.\nNext: `pos desktop install` to run it on this computer, install the "
+                     "watcher, and keep working: it will offer to learn the jobs you repeat (`pos discover`).")
     if cmd == "demo":
         from . import demo
         return print(demo.seed())
     if cmd == "home":
         return print(home.HOME)
+    if cmd == "inbox":  # work waiting: every file under inbox/ but the watchers' and what staff filed away
+        skip = ("observed", "done", "other", "fax")
+        for root, dirs, files in os.walk(home.path("inbox")):
+            dirs[:] = sorted(d for d in dirs if d not in skip)
+            for f in sorted(files):
+                print(os.path.relpath(os.path.join(root, f), home.HOME))
+        return
+    if cmd == "discover":
+        from . import discover
+        return discover.main(args[1:])
     if cmd in ("doctor", "backup", "restore", "scheduler"):
         from . import ops
         raise SystemExit(ops.main(args))
@@ -221,6 +241,15 @@ def main(argv=None):
         return print(trust.isolate(args[1] if len(args) > 1 else "pos-agent"))
     if cmd == "jobs":
         from . import ladder
+        if len(args) == 3 and args[1] in ("accept", "dismiss"):
+            if not sys.stdin.isatty():
+                raise SystemExit("a person accepts a new job: at a terminal, or the Jobs screen of the web app")
+            from . import discover
+            who = os.environ.get("POS_USER") or getpass.getuser()
+            if args[1] == "dismiss":
+                discover.dismiss(args[2], who)
+                return print(f"dismissed {args[2]}")
+            return print(json.dumps(discover.accept(args[2], who), indent=1))
         if len(args) == 3:
             if not sys.stdin.isatty():
                 raise SystemExit("moving a job needs the physician: at a terminal, or the Jobs screen of the web app")

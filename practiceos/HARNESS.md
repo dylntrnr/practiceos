@@ -27,6 +27,24 @@ jobs.json holds each job's stage, and the scripts enforce it through `kit.act(jo
 - do: actions happen. If the job's approved specs stop passing, the calendar drops it back to draft.
 A wrong grade or a rejection with a note lands in records/corrections.jsonl. The `learn-from-corrections` event hands them to me: for each, I put the lesson in the job's skill and add an eval case that would have caught it. The physician moves a job up (`pos jobs`, or the Jobs screen); I never edit jobs.json stages.
 
+## Discovering jobs
+Nobody has to tell me the jobs. `pos discover` finds step sequences staff repeat on several days, from what the
+watchers saw. The `discover-jobs` event hands me new candidates; I read their occurrences, name each real one with
+`pos discover propose`, and the owner accepts it (Jobs screen). An accepted job starts at watch with its steps in
+jobs.json and `discovered_from` naming the candidate. Then, in `learn-from-watching`:
+1. **The skill.** skills/<job>/SKILL.md: the procedure as staff do it, from `pos discover show <candidate>`: what
+   starts it, what they look at, what they decide, what they enter where. What varies between occurrences is the
+   decision; what never varies is procedure.
+2. **The actions.** In jobs.json, `"actions"`: the script commands this job may run, as prefixes (e.g.
+   `"cms.py add-deadline"`). A pack's generic scripts act only through jobs whose actions the owner approved (the
+   job's page on the Tests screen); until then they refuse. List only what the job needs.
+3. **Replay evals.** From real occurrences, cases in evals/<job>/: the prompt gives what the person saw (with
+   synthetic names: change every identifying value, keep the shape and the numbers that matter), and asks for the
+   decision as JSON; the check is `{"decision": {"<field>": "<what they chose>"}}`. Five varied occurrences make a
+   good first set, including the unusual ones. The owner approves them before they count.
+4. **Specs** when the decision is a rule that code can hold (a date computed from another, a lookup).
+The job then climbs like any other: shadow (I predict, staff grade), draft, do.
+
 ## Specs
 specs/<job>/<Page>.md are acceptance tests in AgNesse's format: a JSON object, then Markdown with decision tables whose fixtures are in skills/<job>/fixtures.py. They say how the office does a job, from what was observed of the old system and what the physician knows. skills/acceptance/SKILL.md is the whole procedure: observe, draft, what first drafts miss, approve, gate. `pos specs` runs them all, `pos specs run <job>` one job. I draft and fix specs; only a person approves (`pos specs approve`), and an approved page I change goes back to needing approval. When a fixed bug or a new rule changes what is right, the spec changes first, then the code.
 

@@ -34,7 +34,7 @@ Thank you, Priya Raman MD
 
 
 def seed():
-    cfg = home.load_cfg() or home.init("Demo Eye Associates", "Dr. Demo (synthetic)", "1234567893")
+    cfg = home.load_cfg() or home.init("Demo Eye Associates", "Dr. Demo (synthetic)", "1234567893", pack="clinic")
     cfg["demo"] = True
     home.save_cfg(cfg)
     from . import ladder, specs

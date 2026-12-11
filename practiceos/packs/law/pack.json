@@ -1,0 +1,3 @@
+{"name": "law", "about": "A small law firm: client intake and conflict checks, docketing deadlines, time entries. No jobs are predefined: practiceOS discovers them.",
+ "owner_title": "attorney", "client": "client", "sensitive": "client confidential and privileged information",
+ "judgement": "Legal judgement", "work": "intake, conflict checks, docketing, time entries, client letters", "id_label": "bar number"}
