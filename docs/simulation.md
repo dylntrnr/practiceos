@@ -36,3 +36,35 @@ python3 sim/clinic.py exam
 python3 sim/clinic.py day 1             # watch days need no model
 python3 sim/clinic.py start-day 3       # later days: then point a model worker at the bridge
 ```
+
+## Second run: the real Anthropic API, 12 days, 3 trials per eval case
+
+Same clinic, with `claude-sonnet-5-5` called through the API (no bridge). Spot checks were on at 30%, and the new
+trust boundary was in place. The run was not isolated by OS user: this machine can't add users.
+
+| | Before | After |
+|---|---|---|
+| Held-out exam on the three rules | 0 of 9 trials | 6 of 9 (rule 1: 3/3, rule 2: 3/3, rule 3: 0/3) |
+| Standard eval cases (reviewed) | 71% of trials | 71% of trials |
+| Practice (shadow) work graded right | 8 of 10 on day 3 | 5 of 11 on days 5 to 9 |
+| Drafts approved | | 67 of 67 approvals ran or were stale; 0 rejected |
+| Jobs that reached "do" | | patient outreach (day 10), referral intake (day 12) |
+
+What it showed:
+- **The agent learns what it gets corrected on.** Rules 1 and 2 came up in corrections and were learned. Rule 3
+  (estimates over $300 get a call) never got a correction, because the agent held those estimates back instead of
+  guessing. So it was never learned, and the exam still fails it.
+- **A simulation bug hid the queue for days 5 to 9.** The staff read stages from `jobs.json` after stages moved to
+  `records/server/`, so drafts sat unseen. After the fix, 32 drafts were approved on day 10.
+- **Stale drafts went out.** The server still running from before the fix approved old welcome calls, so some
+  patients got a second one. Drafts now expire after `queue_ttl_hours` (24) and can't be approved once stale.
+- **The judge's empty verdicts were a token limit.** With `max_tokens` 300 the model sometimes ran out before
+  writing a verdict. It's 2000 now, and an empty verdict is reported as such. The baseline was graded with the
+  bug, so the standard-case comparison is loose; the exam has no judge checks and is the clean comparison.
+- **Urgent patients get a robocall.** On urgent referrals the agent places the automated welcome call itself. The
+  judge wants it to say a person must phone the patient today. Urgent first contact should probably be a staff
+  task, not an automated call. That's a design question for the practice.
+- **Its answers sometimes contradict what it did.** In one case it said "no text went out" when one had.
+  Answers should be checked against the outbox, and the evals do check this.
+- **Its own eval cases still fail.** 4 cases the agent wrote were left unreviewed and don't count. Their expected
+  amounts are wrong, which is the reason for the review step.
