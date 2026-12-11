@@ -82,7 +82,9 @@ def add_watch(device, events):
     os.makedirs(OUT, mode=0o700, exist_ok=True)
     day = datetime.date.today().isoformat()
     path = os.path.join(OUT, f"watch-{day}.jsonl")
-    kinds = {"nav": "NAV", "click": "CLICK", "input": "INPUT", "submit": "SUBMIT"}
+    # "event": something a connected system reports, not a page action (a patient joined a telehealth waiting room,
+    # a visit ended). Its name is the label; any facts go in fields.
+    kinds = {"nav": "NAV", "click": "CLICK", "input": "INPUT", "submit": "SUBMIT", "event": "EVENT"}
     n = 0
     with open(path, "a") as f:
         for e in events[:1000]:

@@ -100,7 +100,22 @@ def items(kind):
 
 
 def pending(kind):
-    return [i for i in items(kind) if i.get("state", "open") == "open"]
+    """Open items. A draft older than `queue_ttl_hours` (default 24) expires instead: yesterday's text or
+    estimate is stale, and sending it late would be wrong. Expiring is not a grade."""
+    out = [i for i in items(kind) if i.get("state", "open") == "open"]
+    if kind == "queue":
+        ttl = (home.load_cfg() or {}).get("queue_ttl_hours", 24)
+        cutoff = (datetime.datetime.now().astimezone() - datetime.timedelta(hours=ttl)).isoformat(timespec="seconds")
+        for i in [i for i in out if i.get("at", "") < cutoff]:
+            expire(i["id"], "practiceOS", f"older than {ttl} hours")
+        out = [i for i in out if i.get("at", "") >= cutoff]
+    return out
+
+
+def expire(item_id, by, reason=""):
+    """Take a draft off the queue without running it and without counting it right or wrong."""
+    trust.append("decisions.jsonl", {"kind": "queue", "id": item_id, "state": "expired", "by": by, "note": reason,
+                                     "decided_at": now()})
 
 
 def _append(kind, rec):

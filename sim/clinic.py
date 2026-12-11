@@ -114,6 +114,12 @@ SCHEDULE = {  # tomorrow's appointments, by sim day: (patient, time, visit)
         ("P1011", "10:00", "diabetic eye exam"), ("P1003", "10:45", "cataract evaluation")],
     7: [("P1002", "08:30", "glaucoma follow-up"), ("P1010", "09:15", "retina follow-up"),
         ("P1012", "10:00", "diabetic eye exam"), ("P1005", "10:45", "established eye exam")],
+    10: [("P1003", "08:30", "cataract evaluation"), ("P1004", "09:15", "glaucoma follow-up"),
+         ("P1005", "10:00", "diabetic eye exam"), ("P1012", "10:45", "established eye exam")],
+    11: [("P1006", "08:30", "retina follow-up"), ("P1007", "09:15", "established eye exam"),
+         ("P1008", "10:00", "cataract evaluation"), ("P1011", "10:45", "glaucoma follow-up")],
+    12: [("P1001", "08:30", "diabetic eye exam"), ("P1002", "09:15", "cataract evaluation"),
+         ("P1009", "10:00", "retina follow-up"), ("P1010", "10:45", "glaucoma follow-up")],
     8: [("P1001", "08:30", "cataract evaluation"), ("P1008", "09:15", "glaucoma follow-up"),
         ("P1003", "10:00", "retina follow-up"), ("P1011", "10:45", "established eye exam")],
     9: [("P1010", "08:30", "cataract evaluation"), ("P1006", "09:15", "diabetic eye exam"),
@@ -175,6 +181,18 @@ FAXES = {
            "Diabetic, annual retinal exam."),
         fx(21, "northside", "Omar", "Haddad", "1970-03-03", "555-010-1121", "Blue Cross Blue Shield of Texas",
            "ZGP661100555", "Glaucoma suspect on screening.")],
+    10: [fx(25, "lakeside", "Iris", "Cole", "1977-02-02", "555-010-1125", "Aetna", "W552066778",
+            "Scratchy eye after yard work, improving. Routine."),
+         fx(26, "northside", "Leon", "Burke", "1942-06-06", "555-010-1126", "Medicare", "2CD5TE6EF33",
+            "Glare when driving at night. Please evaluate.")],
+    11: [fx(27, "endo", "Mona", "Reyes", "1984-09-09", "555-010-1127", "Cigna", "U8812555006",
+            "Type 2 diabetes, annual exam."),
+         fx(28, "lakeside", "Carl", "Dunn", "1950-12-12", "555-010-1128", "Humana Medicare Advantage", "H55166630",
+            "Eyelid bump OS, see at your convenience.")],
+    12: [fx(29, "northside", "Ruth", "Ibarra", "1971-04-04", "555-010-1129", "Blue Cross Blue Shield of Texas",
+            "ZGP661100444", "Family history of macular degeneration, please screen."),
+         fx(30, "lakeside", "Owen", "Park", "1999-01-21", "555-010-1130", "Cigna", "U8812555007",
+            "Mild conjunctivitis, resolving. Routine.")],
     9: [fx(22, "endo", "Clara", "Vance", "1987-07-21", "555-010-1122", "Aetna", "W552055667",
            "Type 1 diabetes, annual dilated exam."),
         fx(23, "lakeside", "Hugo", "Lindqvist", "1952-01-30", "555-010-1123", "Humana Medicare Advantage", "H55155520",
@@ -266,8 +284,8 @@ def log(day, kind, **kw):
 
 
 def stage(job):
-    with open(os.path.join(HOME, "jobs.json")) as f:
-        return json.load(f)[job]["stage"]
+    """The job's stage as the server knows it (records/server/), never a copy in jobs.json."""
+    return {j["job"]: j["stage"] for j in api("GET", "/api/jobs", "dr-rao")}[job]
 
 
 EVENTS = []
@@ -812,12 +830,31 @@ def play_all(last=9, n=3):
     print("ALL DAYS DONE")
 
 
+def play_more(first, last, n, label):
+    """More days on the same clinic, then measure again (used after fixing a simulation bug mid-run)."""
+    serve()
+    from practiceos import home as h
+    cfg = h.load_cfg()
+    h.save_cfg({**cfg, "queue_ttl_hours": 0.01})  # drafts left over from before the fix expire (not graded)
+    stale = api("GET", "/api/queue", "maya")
+    h.save_cfg(cfg)
+    log(first, "note", text=f"expired the drafts left from the staff bug; {len(stale)} open after")
+    for day in range(first, last + 1):
+        play_day(day)
+        reactions(day)
+        snapshot(day, "after reactions")
+    evals_run(label, n)
+    print("MORE DAYS DONE")
+
+
 def main(a):
     cmd = a[0] if a else "help"
     if cmd == "setup":
         return setup()
     if cmd == "exam":
         return exam()
+    if cmd == "more":
+        return play_more(int(a[1]), int(a[2]), int(a[3]) if len(a) > 3 else 3, a[4] if len(a) > 4 else "after-more")
     if cmd == "all":
         return play_all(int(a[1]) if len(a) > 1 else 9, int(a[2]) if len(a) > 2 else 3)
     serve()
