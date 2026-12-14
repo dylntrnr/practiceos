@@ -2,6 +2,8 @@
 
     pos init                  make the home (~/.practiceos, or $POS_HOME)
     pos demo                  a synthetic practice: patients, tomorrow's schedule, a referral fax
+    pos demo --pack therapy   a synthetic therapy practice with today's video visits (After the visit)
+    pos visits [check|pool|key|demo]   after-visit billing: the practice's evals, what it could share, doxy.me key
     pos                       chat
     pos "do this"             one prompt, then exit (piped stdin is appended)
     pos -c                    continue the last session
@@ -163,7 +165,26 @@ def main(argv=None):
                      "watcher, and keep working: it will offer to learn the jobs you repeat (`pos discover`).")
     if cmd == "demo":
         from . import demo
+        if take(args, "--pack") == "therapy":
+            return print(demo.seed_therapy())
         return print(demo.seed())
+    if cmd == "visits":
+        from . import visits
+        sub = args[1] if len(args) > 1 else "check"
+        if sub == "check":
+            r = visits.check()
+            print(f"{r['passed']}/{r['cases']} recorded decisions still come out the same with today's rules")
+            for f in r["failed"]:
+                print(f"  {f['inputs']}: wanted {f['want']}, now {f['got']}")
+            raise SystemExit(0 if r["passed"] == r["cases"] else 1)
+        if sub == "pool":
+            return print(json.dumps(visits.pool(), indent=1))
+        if sub == "key":
+            return print(visits.settings()["key"])
+        if sub == "demo":
+            visits.seed_demo()
+            return print("today's demo schedule is ready")
+        raise SystemExit("pos visits check | pool | key | demo")
     if cmd == "home":
         return print(home.HOME)
     if cmd == "desktop":

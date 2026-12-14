@@ -27,3 +27,7 @@ a photo of the front and back of your card, or call {phone}. Reply STOP to opt o
 ## crisis
 If you are in danger or thinking about ending your life, call or text 988 (Suicide and Crisis Lifeline) or call 911
 now. Someone from {practice} will call you shortly.
+
+## no-show
+Hi {first}, it's {practice}. We missed you at your appointment today. Book a new time here: {scheduling_link}, or
+call {phone}. Reply STOP to opt out.

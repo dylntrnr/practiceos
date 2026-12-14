@@ -59,3 +59,15 @@ def seed():
             "  pos \"process the new referral faxes\"\n  pos \"run tomorrow's eligibility and estimates\"\n"
             "  pos specs                      (the acceptance tests; jobs stay gated until you approve them)\n"
             "  pos specs approve specs/billing-mind/EstimateMath.md")
+
+
+def seed_therapy():
+    """A synthetic therapy practice for the doxy.me app: six clients, today's video visits around now, a week of
+    past visits already billed."""
+    cfg = home.load_cfg() or home.init("Willow Street Counseling", "Dr. Demo (synthetic)", "1234567893", pack="therapy")
+    cfg["demo"] = True
+    home.save_cfg(cfg)
+    from . import visits
+    visits.seed_demo()
+    return (f"Demo therapy practice ready in {home.HOME}: 6 synthetic clients, today's video visits, a week of past "
+            f"visits billed. doxy.me key: {visits.settings()['key']}\nTry: pos visits check")

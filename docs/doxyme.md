@@ -154,6 +154,55 @@ provider dashboard:
   JSON, so the template's `import manifest from '../manifest.json'` fails and the applet renders blank. The app
   avoids it (see `src/main.tsx`); the template `doxyme/cooks/blitz-app-template` has the same problem.
 
+## After the visit (the first doxy.me job), 2026-12-14
+
+The app's main panel is now **After the visit**: every video visit that ends becomes a card with what to bill, and
+no-shows become a card with the follow-up. Code: `practiceos/visits.py` (practiceOS side) and `src/AfterVisit.tsx` in the app repository (below).
+
+How it works:
+
+- **Visit length without any panel open.** The manifest declares `app-events` and a `backend` capability whose
+  `filter` is `app-events:provider-joined`, `provider-left` and `session-ended`. doxy.me's host then POSTs each of
+  those from the provider's browser to `<practiceOS>/v1/doxy/<practice key>` (`pos visits key`), whatever page the
+  provider is on. practiceOS sums the joined → left/ended segments: the minutes in the call, pauses excluded.
+  Body: `{"runtimeId","type","payload":{"sessionId"}}` (`libs/extensions/bridge/src/runtimes/backend/backendRuntime.ts`).
+- **The card.** The call is matched to the appointment nearest its start (within 45 minutes; else the card asks who
+  it was). Code from the minutes (`sessions.py code`: 90791 intake; 90832/90834/90837 at 16/38/53 minutes; family
+  90846/90847; under 16 minutes not billable), modifier 95 and POS 10 for video, claim if in network, superbill if
+  out, then the practice's own rules. The card shows on the dashboard and on the post-call screen.
+- **Edits become rules**, scoped to the payer and kind (and the code it would have been, for a code change).
+- **Every decision is a test.** `records/decisions/after-visit.jsonl` keeps kind, minutes, telehealth, network and
+  payer type, never a name, phone or note. `pos visits check` (and "n/n checks pass" on the panel) replays them all
+  against today's rules; a new rule that contradicts past decisions shows up there.
+- **Autopilot** is offered after `offer_at` cards in a row were sent without an edit (7 in the demo). On autopilot a
+  card is sent as it is made, one in `spot_every` (10) still waits, any undo turns it off, and a visit with nothing to
+  bill is never sent.
+- **Groundwork for a shared collection:** `pos visits pool` counts what this practice could contribute, by kind,
+  network and payer type. Nothing is sent; `visits.share_rules` in config.json is off and has no UI.
+- **CORS:** `pos serve` now answers preflight for origins in `cors_origins` (config.json) or `POS_CORS_ORIGINS`.
+- **Demo:** `pos demo --pack therapy` makes Willow Street Counseling: 6 synthetic clients, today's video visits
+  around now (one already a no-show), a week of past visits with one correction (a Cigna claim rule).
+  `POS_TIME_SCALE=60` makes each second of a call count as a minute, for demos only.
+
+Verified on the box (dev stack, master), driven by Playwright with two browsers (provider, client), real doxy.me
+calls: the backend capability delivered all four events; a 56-second call at ×60 became "54 min → 90837-95, claim"
+on the post-call screen; Submit; autopilot offered at 7; a second call (45 min, Cigna out of network) was billed by
+itself as 90834-95 claim through the learned rule; checks 9/9. A launch video was cut from that run (not in this repository). Tests: `tests/test_visits.py` (11), the app's `bun run validate` (12).
+
+Not done or rough:
+
+- The practice key in the backend URL is the only auth on `/v1/doxy/`. `isAuthRequired` with the host's app token,
+  verified by practiceOS, should replace it once the manifest is registered.
+- Matching by appointment time is a guess when two clients are booked close together; the card can be re-pointed.
+- Claims and superbills go to `records/outbox/` (demo). No clearinghouse or email is connected.
+- Payer rules (POS 02 vs 10, modifier 95 vs GT/none) differ by payer and year; the defaults are a starting point
+  for the clinician to correct, not billing advice.
+- The app needs `blitz up --dev` on the box (its Vite proxy reaches `pos serve`).
+
+The app repository is still only on the box (`/srv/blitz/workstreams/smiley-panna-cotta/apps/practiceos`, branch
+`main`, no remote). It uses doxy.me's internal packages and template, so it belongs in a private doxy.me GitLab
+project, not in this public repository; push it there before the box is deleted (14 days stopped).
+
 ## Next steps for deeper integration
 
 1. **Make it a real app.** A GitLab project for the repo, a hosted build on its own origin, the manifest

@@ -4,6 +4,10 @@
     /api/...               the web app's API; a staff token (`pos staff add`) as Bearer
     /v1/observe            events from the watcher extension; any staff token
     /v1/chat/completions   for other programs; POS_SERVE_KEY or a physician token
+    /v1/doxy/<key>         doxy.me's backend capability: the call's lifecycle (visits.py); the practice's key
+
+Browsers on other origins (a doxy.me app) are allowed when listed in config.json "cors_origins" or POS_CORS_ORIGINS
+(comma-separated).
 
 It listens on 127.0.0.1 unless --host says otherwise. Put TLS in front of it.
 """
@@ -15,7 +19,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import home, ladder, observe, onboarding, specs, staff
+from . import home, ladder, observe, onboarding, specs, staff, visits
 from .agent import Agent
 
 WEB = os.path.join(home.SRC, "web", "index.html")
@@ -74,11 +78,34 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-type", ctype)
         self.send_header("content-length", str(len(data)))
         self.send_header("cache-control", "no-store")
+        self.cors()
         if ctype.startswith("text/html"):
             self.send_header("content-security-policy", "default-src 'self'; script-src 'unsafe-inline'; "
                              "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'")
         self.end_headers()
         self.wfile.write(data)
+
+    def allowed_origin(self):
+        origin = self.headers.get("origin", "")
+        allow = [o.strip().rstrip("/") for o in (os.environ.get("POS_CORS_ORIGINS", "").split(",") +
+                                                  list((home.load_cfg() or {}).get("cors_origins", []))) if o.strip()]
+        return origin if origin and origin.rstrip("/") in allow else None
+
+    def cors(self):
+        o = self.allowed_origin()
+        if o:
+            self.send_header("access-control-allow-origin", o)
+            self.send_header("vary", "origin")
+
+    def do_OPTIONS(self):
+        if not self.allowed_origin():
+            return self.reply(403, {"error": {"message": "origin not allowed"}})
+        self.send_response(204)
+        self.cors()
+        self.send_header("access-control-allow-methods", "GET, POST, OPTIONS")
+        self.send_header("access-control-allow-headers", "authorization, content-type")
+        self.send_header("access-control-max-age", "600")
+        self.end_headers()
 
     def body(self):
         n = int(self.headers.get("content-length", 0))
@@ -143,6 +170,8 @@ class Handler(BaseHTTPRequestHandler):
         if r == "/api/discovered":
             from . import discover
             return self.reply(200, discover.view())
+        if r == "/api/visits":
+            return self.reply(200, visits.view())
         return self.fail(404, "not found")
 
     # ---------- POST ----------
@@ -151,6 +180,16 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.body()
         if r == "/v1/chat/completions":
             return self.chat_completions(raw)
+        m = re.fullmatch(r"/v1/doxy/([\w-]+)", r)
+        if m:  # doxy.me's backend capability: no staff token, the practice's key in the path
+            if not hmac.compare_digest(m.group(1), visits.settings()["key"]):
+                return self.fail(404, "not found")
+            try:
+                req = json.loads(raw or b"{}")
+                made = visits.on_event(str(req.get("type", "")), req.get("payload") or {})
+            except (ValueError, TypeError) as e:
+                return self.fail(400, str(e))
+            return self.reply(200, {"type": "practiceos:ok", "payload": {"card": bool(made)}})
         me = self.person()
         if not me:
             return self.fail(401, "ask your practice admin for your login link")
@@ -189,6 +228,12 @@ class Handler(BaseHTTPRequestHandler):
                     discover.dismiss(m.group(1), me["id"])
                     return self.reply(200, {"ok": True})
                 return self.reply(200, discover.accept(m.group(1), me["id"]))
+            if r == "/api/visits/autopilot":
+                return self.reply(200, visits.autopilot(bool(req.get("on")), me))
+            m = re.fullmatch(r"/api/visits/(\w+)", r)
+            if m:
+                return self.reply(200, visits.decide(m.group(1), req.get("action", "send"), me,
+                                                     req.get("changes"), req.get("client")))
             if r == "/api/specs/approve":
                 if not doc:
                     return self.fail(403, "only the physician approves specs")
